@@ -1,0 +1,2541 @@
+/* ============================================================
+   Riya's Planner — app logic (no dependencies, localStorage)
+   ============================================================ */
+
+/* ---------- tiny helpers ---------- */
+const $  = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const pad = n => String(n).padStart(2, '0');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => 'id' + Math.random().toString(36).slice(2, 9);
+const avg = arr => arr.reduce((a, b) => a + b, 0) / (arr.length || 1);
+const sum = arr => arr.reduce((a, b) => a + b, 0);
+
+/* ---------- icons ---------- */
+const ICONS = {
+  sparkle: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/>',
+  star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  wheel: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.2"/><path d="M12 3v5.8M12 15.2V21M3 12h5.8M15.2 12H21M5.6 5.6l4.1 4.1M14.3 14.3l4.1 4.1M18.4 5.6l-4.1 4.1M9.7 14.3l-4.1 4.1"/>',
+  chart: '<path d="M4 20V11M10 20V4M16 20v-6M22 20H2"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+  reset: '<path d="M3 12a9 9 0 109-9 9.7 9.7 0 00-6.7 2.7L3 8"/><path d="M3 3v5h5"/>',
+  droplet: '<path d="M12 3s6 6.3 6 10.5a6 6 0 01-12 0C6 9.3 12 3 12 3z"/>',
+  moon: '<path d="M21 12.8A9 9 0 1111.2 3 7 7 0 0021 12.8z"/>',
+  activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  check: '<path d="M4 12.5l5 5L20 6.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  book: '<path d="M4 5a2 2 0 012-2h14v16H6a2 2 0 00-2 2z"/><path d="M8 7h8M8 11h6"/>',
+  list: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+  flame: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 01-10 0c0-2 1-3.3 2-4.5 0 1.8.8 3 2 3.5C11.5 9 10.5 6 12 3z"/>',
+  pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>',
+  mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0014 0M12 17v4M8 21h8"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/>',
+  chevL: '<path d="M15 5l-7 7 7 7"/>',
+  chevR: '<path d="M9 5l7 7-7 7"/>',
+  upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 002 2h12a2 2 0 002-2v-3"/>',
+  file: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/>'
+};
+function icon(name, stroke = 1.9) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+}
+
+/* ---------- dates ---------- */
+const NOW = new Date();
+const TODAY = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate());
+const DOW_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DOW_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const MON_TITLE = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MON_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const DOW_IDX = (TODAY.getDay() + 6) % 7; // Monday = 0 ... Sunday = 6
+const WEEK_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+const addDays = (d, n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; };
+const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+const dateKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const weekStart = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+const longDate = d => `${DOW_SHORT[d.getDay()]}, ${d.getDate()} ${MON_TITLE[d.getMonth()]} ${d.getFullYear()}`;
+function fmtTime(dec) {
+  let h = Math.floor(dec), m = Math.round((dec - h) * 60);
+  if (m === 60) { h += 1; m = 0; }
+  const ap = h >= 12 ? 'pm' : 'am';
+  const hh = h % 12 === 0 ? 12 : h % 12;
+  return `${hh}:${pad(m)} ${ap}`;
+}
+function fmtClock(d) {
+  const h = d.getHours() % 12 || 12;
+  return `${h}:${pad(d.getMinutes())} ${d.getHours() < 12 ? 'am' : 'pm'}`;
+}
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+function daysLeftToYear() {
+  const y = TODAY.getMonth() === 11 ? TODAY.getFullYear() + 1 : TODAY.getFullYear();
+  const target = new Date(y, 0, 1);
+  return { year: y, days: Math.max(0, Math.ceil((target - TODAY) / 86400000)) };
+}
+function parseTimeLabel(label) {
+  const m = String(label || '').trim().match(/^(\d{1,2}):(\d{2})\s*(am|pm)?$/i);
+  if (!m) return 0;
+  let h = +m[1]; const mm = +m[2]; const ap = (m[3] || '').toLowerCase();
+  if (ap === 'pm' && h < 12) h += 12;
+  if (ap === 'am' && h === 12) h = 0;
+  if (!ap && h <= 6) h += 12;
+  return h * 60 + mm;
+}
+function nextPlanTime() {
+  const n = new Date();
+  let m = Math.ceil((n.getHours() * 60 + n.getMinutes() + 5) / 30) * 30;
+  if (m >= 23 * 60 + 30) m = 23 * 60;
+  return pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+}
+const parseKey = k => { const p = String(k).split('-').map(Number); return new Date(p[0], (p[1] || 1) - 1, p[2] || 1); };
+const fmtMoney = n => '₹' + Number(n || 0).toLocaleString('en-IN');
+const goalStep = g => g.step || Math.max(1, Math.round((g.goal || 0) / 100));
+const goalValText = (g, v) => g.unit === '₹' ? fmtMoney(v) : String(v);
+const goalPairText = g => `${goalValText(g, g.value)}/${goalValText(g, g.goal)}${g.unit === '₹' ? '' : ' ' + g.unit}`;
+const QUARTERS = ['Q1 · JAN – MAR', 'Q2 · APR – JUN', 'Q3 · JUL – SEP', 'Q4 · OCT – DEC'];
+function syncName() {
+  const n = (state.name || 'Riya').trim() || 'Riya';
+  const bn = $('#brandName');
+  if (bn) bn.innerHTML = `${esc(n.toUpperCase())}'S <em>PLANNER</em>`;
+  document.title = `${n}'s Planner`;
+}
+
+/* ---------- state ---------- */
+const KEY = 'riya-planner-v2';
+const MOODS = [
+  { e: '😵‍💫', l: 'Drained', note: 'Champions show up tired. Win one small thing now.' },
+  { e: '😔', l: 'Low', note: 'Low energy is not a stop sign. Do the next small thing.' },
+  { e: '😐', l: 'Okay', note: 'Steady is strong. Stay on the plan.' },
+  { e: '🙂', l: 'Good', note: 'Good energy. Hit your hardest task now.' },
+  { e: '🤩', l: 'Great', note: 'Unstoppable. Use this fire.' }
+];
+
+function defaultEvents() {
+  return [
+    { id: 'e1',  day: 0, start: 7,    dur: 1,    title: 'Gym', hot: false },
+    { id: 'e2',  day: 0, start: 8.25, dur: 0.75, title: 'Morning pages', hot: false },
+    { id: 'e3',  day: 0, start: 9.25, dur: 2.75, title: 'Deep work', hot: false },
+    { id: 'e4',  day: 0, start: 17,   dur: 0.75, title: 'Walk', hot: false },
+
+    { id: 'e5',  day: 1, start: 7,    dur: 1,    title: 'Gym', hot: false },
+    { id: 'e6',  day: 1, start: 8.25, dur: 0.75, title: 'Morning', hot: false },
+    { id: 'e7',  day: 1, start: 9.25, dur: 0.75, title: 'Morning pages', hot: false },
+    { id: 'e8',  day: 1, start: 10.5, dur: 2,    title: 'Deep work', hot: false },
+    { id: 'e9',  day: 1, start: 13,   dur: 1,    title: 'Zoom w/ Priya', hot: true },
+    { id: 'e10', day: 1, start: 17,   dur: 0.75, title: 'Walk', hot: false },
+    { id: 'e11', day: 1, start: 19,   dur: 2,    title: 'Dinner with friends', hot: true },
+
+    { id: 'e12', day: 2, start: 8,    dur: 0.75, title: 'Morning pages', hot: false },
+    { id: 'e13', day: 2, start: 9.5,  dur: 2.5,  title: 'Deep work', hot: false },
+    { id: 'e14', day: 2, start: 12.5, dur: 0.5,  title: 'Call Mom', hot: true },
+    { id: 'e15', day: 2, start: 14.5, dur: 1,    title: 'Dentist', hot: true },
+    { id: 'e16', day: 2, start: 17,   dur: 0.75, title: 'Walk', hot: false },
+
+    { id: 'e17', day: 3, start: 7,    dur: 1,    title: 'Gym', hot: false },
+    { id: 'e18', day: 3, start: 8.25, dur: 0.75, title: 'Morning', hot: false },
+    { id: 'e19', day: 3, start: 9,    dur: 2.5,  title: 'Deep work', hot: false },
+    { id: 'e20', day: 3, start: 17,   dur: 0.75, title: 'Walk', hot: false },
+
+    { id: 'e21', day: 4, start: 7,    dur: 1,    title: 'Gym', hot: false },
+    { id: 'e22', day: 4, start: 8.25, dur: 0.75, title: 'Morning', hot: false },
+    { id: 'e23', day: 4, start: 9.25, dur: 0.75, title: 'Morning pages', hot: false },
+    { id: 'e24', day: 4, start: 10.5, dur: 2,    title: 'Deep work', hot: false },
+    { id: 'e25', day: 4, start: 12.5, dur: 0.5,  title: 'Call Mom', hot: true },
+    { id: 'e26', day: 4, start: 15,   dur: 1,    title: 'Zoom w/ Priya', hot: true },
+    { id: 'e27', day: 4, start: 17,   dur: 0.75, title: 'Walk', hot: false },
+    { id: 'e28', day: 4, start: 19,   dur: 2,    title: 'Dinner with friends', hot: true },
+
+    { id: 'e29', day: 5, start: 8,    dur: 0.75, title: 'Morning', hot: false },
+    { id: 'e30', day: 5, start: 9,    dur: 1.5,  title: 'Long run', hot: true },
+    { id: 'e31', day: 5, start: 16,   dur: 0.75, title: 'Walk', hot: false },
+    { id: 'e32', day: 5, start: 19.5, dur: 2,    title: 'Date night', hot: true },
+
+    { id: 'e33', day: 6, start: 9,    dur: 0.75, title: 'Morning pages', hot: false },
+    { id: 'e34', day: 6, start: 11,   dur: 1.5,  title: 'Meal prep', hot: false },
+    { id: 'e35', day: 6, start: 16,   dur: 0.75, title: 'Walk', hot: false },
+    { id: 'e36', day: 6, start: 18,   dur: 1,    title: 'Plan the week', hot: true }
+  ];
+}
+
+function defaultState() {
+  const d = DOW_IDX;
+  const s = {
+    name: 'Riya',
+    brainDump: 'buy wifey flowers\nsend new client onboarding\nbudget review for Q1',
+    brainChips: ['call Mom sat 10am', 'walk every day 6pm', 'book dentist'],
+    top3: [
+      { text: 'Ship the new onboarding flow', done: true },
+      { text: 'Book the flights to Lisbon', done: true },
+      { text: 'Renew the passport', done: false }
+    ],
+    plan: [
+      { t: '7:00',  label: '7:00 am',  title: 'Gym', done: true },
+      { t: '9:00',  label: '9:00 am',  title: 'Deep work', done: true },
+      { t: '11:00', label: '11:00 am', title: 'Morning pages', done: true },
+      { t: '1:00',  label: '1:00 pm',  title: 'Lunch & walk', done: true },
+      { t: '4:30',  label: '4:30 pm',  title: 'Zoom w/ Priya', done: false },
+      { t: '6:00',  label: '6:00 pm',  title: 'Walk', done: false },
+      { t: '7:00',  label: '7:00 pm',  title: 'Dinner with friends', done: false },
+      { t: '10:30', label: '10:30 pm', title: 'Phone down', done: false }
+    ],
+    water: 4, waterGoal: 8,
+    waterWeek: [6, 8, 7, 5, 8, 6, 5],
+    sleep: 7.5, sleepGoal: 8,
+    sleepWeek: [7.1, 7.4, 8.0, 6.9, 7.6, 7.2, 7.5],
+    move: 10, moveGoal: 30,
+    moveWeek: [30, 20, 45, 15, 30, 40, 10],
+    habits: [
+      { id: 'h1', name: 'Exercise for 30 minutes', week: [1, 1, 0, 1, 1, 1, 0], streak: 5 },
+      { id: 'h2', name: 'Read before bed',      week: [0, 1, 1, 1, 0, 1, 0], streak: 1 },
+      { id: 'h3', name: 'Phone down by 10',     week: [1, 1, 1, 0, 0, 1, 0], streak: 2 },
+      { id: 'h4', name: 'Plan tomorrow',        week: [1, 0, 1, 1, 0, 1, 1], streak: 4 }
+    ],
+    reading: { book: 'Atomic Habits', author: 'James Clear', pages: 0, goal: 20, minutesWeek: 42, step: 1 },
+    mood: 3,
+    todos: [
+      { id: 't1', text: 'Book the flights', done: false },
+      { id: 't2', text: 'Renew passport', done: false },
+      { id: 't3', text: 'Order vitamins', done: true }
+    ],
+    streaks: [
+      { id: 's1', name: 'No scrolling in bed', days: 5, goal: 21, lastLogged: null },
+      { id: 's2', name: 'No sugar on weekdays', days: 12, goal: 30, lastLogged: null }
+    ],
+    journal: [
+      { key: dateKey(addDays(TODAY, -1)), text: 'Slow morning, long walk, finished the chapter.' },
+      { key: dateKey(addDays(TODAY, -2)), text: 'Inbox zero. First cold run of the season.' },
+      { key: dateKey(addDays(TODAY, -3)), text: 'Said no to a meeting. Best decision of the day.' }
+    ],
+    y2027: {
+      word: 'STEADY',
+      quarters: [
+        'Sleep 8 hours and exercise 5 days a week.',
+        'Finish the big project and run 10 km.',
+        'Take 3 trips and read every day.',
+        'Save more, spend less, and rest well.'
+      ],
+      goals: [
+        { id: 'g1', title: 'Run 10 km without stopping', value: 4, goal: 10, unit: 'km' },
+        { id: 'g2', title: 'Read 24 books', value: 8, goal: 24, unit: 'books' },
+        { id: 'g3', title: 'Take 3 trips', value: 1, goal: 3, unit: 'trips' },
+        { id: 'g4', title: 'Build my savings', value: 60000, goal: 200000, unit: '₹', step: 5000 },
+        { id: 'g5', title: 'Invest in the market', value: 25000, goal: 150000, unit: '₹', step: 5000 },
+        { id: 'g6', title: 'Grow my emergency fund', value: 50000, goal: 150000, unit: '₹', step: 5000 }
+      ]
+    },
+    wheel: [
+      { name: 'BODY',   cur: 6 },
+      { name: 'MIND',   cur: 8 },
+      { name: 'WORK',   cur: 8 },
+      { name: 'MONEY',  cur: 5 },
+      { name: 'LOVE',   cur: 8 },
+      { name: 'FAMILY', cur: 7 },
+      { name: 'FUN',    cur: 3 },
+      { name: 'GROWTH', cur: 7 }
+    ],
+    events: defaultEvents(),
+    projects: []
+  };
+  // make today's columns match today's values
+  s.sleepWeek[d] = s.sleep;
+  s.moveWeek[d] = s.move;
+  s.waterWeek[d] = s.water;
+  s.habits.forEach(h => { h.week[d] = h.week[d] ? 1 : 0; });
+  return migrate(s);
+}
+
+/* ---------- daily history (schema v2) ---------- */
+const SCHEMA_VERSION = 2;
+function emptyDay() { return { water: 0, sleep: 0, move: 0, mood: null, habitsDone: [] }; }
+function getDay(dateOrKey) {
+  const key = typeof dateOrKey === 'string' ? dateOrKey : dateKey(dateOrKey);
+  const d = state.days && state.days[key];
+  return d || null;
+}
+function ensureDay(dateOrKey) {
+  const key = typeof dateOrKey === 'string' ? dateOrKey : dateKey(dateOrKey);
+  if (!state.days) state.days = {};
+  if (!state.days[key]) state.days[key] = emptyDay();
+  const d = state.days[key];
+  if (!Array.isArray(d.habitsDone)) d.habitsDone = [];
+  return d;
+}
+function weekDates(ref) {
+  const ws = weekStart(ref || TODAY);
+  return Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+}
+function habitStreak(id) {
+  if (!state.days) return 0;
+  let cur = TODAY;
+  const t = getDay(cur);
+  if (!t || !t.habitsDone.includes(id)) cur = addDays(cur, -1);
+  let n = 0;
+  for (let i = 0; i < 3660; i++) {
+    const e = getDay(cur);
+    if (e && e.habitsDone.includes(id)) { n++; cur = addDays(cur, -1); } else break;
+  }
+  return n;
+}
+function dayScore(e) {
+  if (!e) return { level: 0, logged: false };
+  const ids = new Set((state.habits || []).map(h => h.id));
+  const hDone = (e.habitsDone || []).filter(id => ids.has(id)).length;
+  const hTotal = (state.habits || []).length;
+  const trackers = (e.water > 0 ? 1 : 0) + (e.sleep > 0 ? 1 : 0) + (e.move > 0 ? 1 : 0) + (e.mood != null ? 1 : 0);
+  const logged = hDone > 0 || trackers > 0;
+  const habitPart = hTotal ? Math.min(1, hDone / hTotal) : 0;
+  const score = hTotal ? habitPart * 0.65 + (trackers / 4) * 0.35 : trackers / 4;
+  const level = !logged ? 0 : score >= 0.78 ? 4 : score >= 0.52 ? 3 : score >= 0.27 ? 2 : 1;
+  return { level, logged };
+}
+function daysFromLegacy(s) {
+  const days = {};
+  const ws = weekStart(TODAY);
+  for (let i = 0; i < 7; i++) {
+    const dt = addDays(ws, i);
+    if (dt > TODAY) continue; // future slots are placeholders, not history
+    const e = emptyDay();
+    let has = false;
+    if (Array.isArray(s.waterWeek) && s.waterWeek[i]) { e.water = +s.waterWeek[i] || 0; has = true; }
+    if (Array.isArray(s.sleepWeek) && s.sleepWeek[i]) { e.sleep = +s.sleepWeek[i] || 0; has = true; }
+    if (Array.isArray(s.moveWeek) && s.moveWeek[i]) { e.move = +s.moveWeek[i] || 0; has = true; }
+    (s.habits || []).forEach(h => { if (Array.isArray(h.week) && h.week[i]) { e.habitsDone.push(h.id); has = true; } });
+    if (i === DOW_IDX) {
+      if (s.mood != null) { e.mood = +s.mood; has = true; }
+      if (s.water != null) e.water = +s.water || 0;
+      if (s.sleep != null) e.sleep = +s.sleep || 0;
+      if (s.move != null) e.move = +s.move || 0;
+    }
+    if (has) days[dateKey(dt)] = e;
+  }
+  return days;
+}
+function migrate(saved) {
+  const s = Object.assign({}, saved || {});
+  const hadDays = !!(saved && saved.days && typeof saved.days === 'object' && !Array.isArray(saved.days));
+  if (!hadDays) s.days = {};
+  const isLegacy = !(s.schemaVersion >= SCHEMA_VERSION) || !hadDays;
+  if (isLegacy) {
+    const hasWeek = Array.isArray(s.waterWeek) || Array.isArray(s.sleepWeek) || Array.isArray(s.moveWeek) || (s.habits || []).some(h => Array.isArray(h.week));
+    if (hasWeek) {
+      const conv = daysFromLegacy(s);
+      Object.keys(conv).forEach(k => { s.days[k] = Object.assign({}, conv[k], s.days[k] || {}); });
+    }
+  }
+  const norm = {};
+  Object.keys(s.days).forEach(k => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
+    const d = s.days[k] || {};
+    norm[k] = {
+      water: +d.water || 0,
+      sleep: +d.sleep || 0,
+      move: +d.move || 0,
+      mood: d.mood == null ? null : +d.mood,
+      habitsDone: Array.isArray(d.habitsDone) ? d.habitsDone.filter(Boolean) : []
+    };
+  });
+  s.days = norm;
+  if (Array.isArray(s.habits)) s.habits = s.habits.map(h => { const o = Object.assign({}, h); delete o.week; delete o.streak; return o; });
+  ['waterWeek', 'sleepWeek', 'moveWeek', 'water', 'sleep', 'move', 'mood'].forEach(k => { delete s[k]; });
+  s.schemaVersion = SCHEMA_VERSION;
+  return s;
+}
+
+function loadState() {
+  const base = defaultState();
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return base;
+    const wasVersion = parsed.schemaVersion;
+    const saved = migrate(parsed);
+    const s = Object.assign({}, base, saved);
+    s.reading = Object.assign({}, base.reading, saved.reading || {});
+    s.y2027 = Object.assign({}, base.y2027, saved.y2027 || {});
+    if (!Array.isArray(s.y2027.goals)) s.y2027.goals = base.y2027.goals;
+    if (!Array.isArray(s.y2027.quarters) || s.y2027.quarters.length !== 4) s.y2027.quarters = base.y2027.quarters;
+    if (!Array.isArray(s.events)) s.events = base.events;
+    if (!Array.isArray(s.habits)) s.habits = base.habits;
+    if (!Array.isArray(s.streaks)) s.streaks = base.streaks;
+    if (!Array.isArray(s.todos)) s.todos = base.todos;
+    if (!Array.isArray(s.journal)) s.journal = base.journal;
+    if (!Array.isArray(s.top3)) s.top3 = base.top3;
+    if (!Array.isArray(s.plan)) s.plan = base.plan;
+    if (!Array.isArray(s.wheel) || s.wheel.length !== 8) s.wheel = base.wheel;
+    if (!Array.isArray(s.projects)) s.projects = [];
+    if (wasVersion !== SCHEMA_VERSION) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* storage blocked */ } }
+    return s;
+  } catch (e) { return base; }
+}
+
+let state = loadState();
+let weekOffset = 0;
+let weekScroll = null;
+let currentView = 'today';
+let planFormOpen = false;
+let waterPrev = null;
+let goalForm = null;
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage full or blocked */ }
+}
+
+/* ---------- toast ---------- */
+let toastTimer = null;
+function toast(html, actionLabel, actionFn, ms = 4600) {
+  const t = $('#toast');
+  t.innerHTML = `<span>${html}</span>` + (actionLabel ? `<button type="button" id="toastBtn">${esc(actionLabel)}</button>` : '');
+  t.hidden = false;
+  t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+  if (actionLabel) {
+    $('#toastBtn').onclick = () => { t.hidden = true; clearTimeout(toastTimer); if (actionFn) actionFn(); };
+  }
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+}
+
+/* ---------- shared chart bits ---------- */
+let gradSeq = 0;
+function ringSvg(pct, size, stroke, trackColor = 'rgba(20,8,4,.35)') {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  const off = c * (1 - clamp(pct, 0, 100) / 100);
+  const id = 'ringGrad' + (++gradSeq);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe7b8"/><stop offset=".5" stop-color="#ffb04a"/><stop offset="1" stop-color="#ff6a1c"/>
+    </linearGradient></defs>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${trackColor}" stroke-width="${stroke}"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="url(#${id})" stroke-width="${stroke}"
+      stroke-linecap="round" stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}"
+      transform="rotate(-90 ${size / 2} ${size / 2})" style="filter:drop-shadow(0 0 6px rgba(255,120,45,.55))"/>
+  </svg>`;
+}
+
+function waterGlass(count, goal, animPrev) {
+  const ratio = clamp(count / goal, 0, 1);
+  const top = 86 - ratio * 70;
+  const prevRatio = animPrev == null ? ratio : clamp(animPrev / goal, 0, 1);
+  const oldTop = 86 - prevRatio * 70;
+  const changed = animPrev != null && animPrev !== count;
+  const rising = changed && count > animPrev;
+  const levelCls = changed ? ' class="water-rise"' : '';
+  const levelStyle = changed ? ` style="--rise:${(oldTop - top).toFixed(1)}px"` : '';
+  const drops = rising ? `
+      <ellipse class="ripple" cx="35" cy="${top.toFixed(1)}" rx="11" ry="2.4"/>
+      <path class="drop d1" d="M27 4 c-2.4 3.4 -3.6 5.4 -3.6 6.8 a3.6 3.6 0 0 0 7.2 0 c0 -1.4 -1.2 -3.4 -3.6 -6.8z" style="--fall:${(top - 12).toFixed(1)}px"/>
+      <path class="drop d2" d="M36 0 c-2.4 3.4 -3.6 5.4 -3.6 6.8 a3.6 3.6 0 0 0 7.2 0 c0 -1.4 -1.2 -3.4 -3.6 -6.8z" style="--fall:${(top - 8).toFixed(1)}px"/>
+      <path class="drop d3" d="M44 5 c-2 2.8 -3 4.4 -3 5.6 a3 3 0 0 0 6 0 c0 -1.2 -1 -2.8 -3 -5.6z" style="--fall:${(top - 13).toFixed(1)}px"/>` : '';
+  return `<svg width="70" height="96" viewBox="0 0 70 96" aria-hidden="true">
+    <defs>
+      <clipPath id="glassClip"><path d="M13 8 H57 L50.5 86 Q50 90.5 45.5 90.5 H24.5 Q20 90.5 19.5 86 Z"/></clipPath>
+      <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#ffb45c"/><stop offset=".55" stop-color="#ff6a24"/><stop offset="1" stop-color="#c9390e"/>
+      </linearGradient>
+    </defs>
+    <path d="M13 8 H57 L50.5 86 Q50 90.5 45.5 90.5 H24.5 Q20 90.5 19.5 86 Z" fill="rgba(255,235,220,.06)" stroke="rgba(255,220,200,.55)" stroke-width="2" stroke-linejoin="round"/>
+    <g clip-path="url(#glassClip)">
+      <g${levelCls}${levelStyle}>
+        <rect x="0" y="${top.toFixed(1)}" width="70" height="96" fill="url(#waterGrad)"/>
+        <rect x="0" y="${top.toFixed(1)}" width="70" height="3" fill="rgba(255,228,180,.85)" opacity=".8"/>
+      </g>
+      <rect x="25" y="14" width="5" height="64" rx="2.5" fill="rgba(255,255,255,.18)" transform="rotate(7 27 40)"/>
+      ${drops}
+    </g>
+    <path d="M13 8 H57" stroke="rgba(255,225,210,.8)" stroke-width="2.5" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function smoothPath(pts) {
+  if (pts.length < 2) return '';
+  let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+    d += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+
+/* ============================================================
+   TODAY VIEW
+   ============================================================ */
+function renderToday(focusSel) {
+  const s = state, t = TODAY, d = DOW_IDX;
+  const now = new Date();
+  const dayPct = Math.round(((now.getHours() * 60 + now.getMinutes()) / 1440) * 100);
+  const planDone = s.plan.filter(p => p.done).length;
+  const planPct = s.plan.length ? Math.round((planDone / s.plan.length) * 100) : 0;
+  const firstOpen = s.plan.findIndex(p => !p.done);
+  const topDone = s.top3.filter(x => x.done).length;
+  const topPct = s.top3.length ? Math.round((topDone / s.top3.length) * 100) : 0;
+  const wkDates = weekDates(t);
+  const td = getDay(t) || emptyDay();
+  const habitIds = new Set(s.habits.map(h => h.id));
+  const doneToday = (td.habitsDone || []).filter(id => habitIds.has(id));
+  const water = td.water || 0, sleep = td.sleep || 0, move = td.move || 0, moodIdx = td.mood;
+  const sleepSeries = wkDates.map(dt => { const e = getDay(dt); return e && e.sleep > 0 ? e.sleep : 0; });
+  const moveSeries = wkDates.map(dt => { const e = getDay(dt); return e && e.move > 0 ? e.move : 0; });
+  const sleepLogged = sleepSeries.filter(v => v > 0);
+  const habitDone = doneToday.length;
+  const avgSleep = sleepLogged.length ? avg(sleepLogged) : 0;
+  const movePct = Math.round(clamp(move / s.moveGoal, 0, 1) * 100);
+  const moveDays = moveSeries.filter(m => m >= s.moveGoal && m > 0).length;
+  const readPct = s.reading.goal ? Math.round((s.reading.pages / s.reading.goal) * 100) : 0;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const waterAnim = waterPrev;
+  waterPrev = null;
+  const openTodos = s.todos.filter(x => !x.done).length;
+  const mood = MOODS[moodIdx] || MOODS[3];
+  const word = (s.y2027.word || '').trim() || '—';
+  const dl = daysLeftToYear();
+
+  const nowRow = `<li class="plan-now" aria-label="Current time"><span class="plan-time">${fmtClock(now)}</span><span class="plan-now-line"><i></i></span><em>now</em></li>`;
+  let nowPlaced = false;
+  const planHtml = s.plan.map((p, i) => {
+    let out = '';
+    const min = parseTimeLabel(p.label);
+    if (!nowPlaced && nowMin < min) { out += nowRow; nowPlaced = true; }
+    out += `
+    <li class="plan-item ${p.done ? 'is-done' : ''} ${i === firstOpen ? 'is-now' : ''}" data-action="plan" data-i="${i}" title="Tap to mark ${p.done ? 'not done' : 'done'}">
+      <span class="plan-time">${esc(p.label)}</span>
+      <span class="plan-title editable" contenteditable="true" data-edit="plan" data-i="${i}">${esc(p.title)}</span>
+      <button class="icon-ghost plan-del" data-action="plan-del" data-i="${i}" aria-label="Delete session" title="Delete session">${icon('trash')}</button>
+      <span class="plan-tick">${icon('check')}</span>
+    </li>`;
+    return out;
+  }).join('') + (nowPlaced ? '' : nowRow);
+
+  const planAddForm = planFormOpen ? `
+    <div class="plan-add">
+      <input id="planTime" class="field" type="time" value="${nextPlanTime()}" aria-label="Session time" />
+      <input id="planTitle" class="field" type="text" placeholder="Session name..." autocomplete="off" />
+      <button class="step step--accent" data-action="plan-add" aria-label="Add session">${icon('plus')}</button>
+    </div>` : '';
+
+  const habitsHtml = s.habits.map(h => {
+    const wk = wkDates.map((dt, i) => { const e = getDay(dt); return `<i class="${e && e.habitsDone.includes(h.id) ? 'on' : ''} ${i === d ? 'today' : ''}"></i>`; }).join('');
+    const st = habitStreak(h.id);
+    return `
+    <li class="habit-row ${doneToday.includes(h.id) ? 'is-done' : ''}" data-action="habit" data-id="${h.id}">
+      <span class="habit-check">${icon('check')}</span>
+      <span class="habit-name editable" contenteditable="true" data-edit="habit" data-id="${h.id}">${esc(h.name)}</span>
+      <span class="habit-week">${wk}</span>
+      <span class="habit-streak ${st ? '' : 'zero'}">${st ? st + 'd' : '—'}</span>
+      <button class="icon-ghost habit-del" data-action="habit-del" data-id="${h.id}" aria-label="Delete habit" title="Delete habit">${icon('trash')}</button>
+    </li>`;
+  }).join('') || `<li class="todo-empty">No habits yet. Add one below.</li>`;
+
+  const slo = sleepLogged.length ? Math.max(0, Math.min(...sleepLogged) - 1.5) : 0;
+  const shi = sleepLogged.length ? Math.max(Math.max(...sleepLogged) + 1, slo + 2.5) : 3;
+  const sleepBars = sleepSeries.map((v, i) => {
+    const hgt = v > 0 ? Math.round(clamp((v - slo) / (shi - slo), 0.08, 1) * 100) : 4;
+    return `
+    <div class="sb ${i === d ? 'is-today' : ''}" title="${WEEK_LETTERS[i]} · ${v > 0 ? v.toFixed(1) + 'h' : 'No entry'}">
+      <i style="height:${hgt}%"></i>
+      <span>${WEEK_LETTERS[i]}</span>
+    </div>`;
+  }).join('');
+
+  const waterDots = Array.from({ length: s.waterGoal }, (_, i) => `<i class="${i < water ? 'on' : ''}"></i>`).join('');
+
+  const todosHtml = s.todos.length ? s.todos.map(x => `
+    <li class="todo-row ${x.done ? 'is-done' : ''}">
+      <button class="todo-check" data-action="todo-toggle" data-id="${x.id}" aria-label="Toggle todo">${icon('check')}</button>
+      <span class="todo-txt editable" contenteditable="true" data-edit="todo" data-id="${x.id}">${esc(x.text)}</span>
+      <button class="todo-del" data-action="todo-del" data-id="${x.id}" aria-label="Delete todo">${icon('trash')}</button>
+    </li>`).join('') : `<li class="todo-empty">Nothing on the list. Add one small thing below.</li>`;
+
+  const streaksHtml = s.streaks.length ? s.streaks.map(st => {
+    const logged = st.lastLogged === dateKey(t);
+    const pct = clamp(Math.round((st.days / Math.max(1, st.goal)) * 100), 0, 100);
+    return `<li class="streak-row ${logged ? 'is-logged' : ''}">
+      <div class="streak-days">${st.days}</div>
+      <div class="streak-meta">
+        <div class="streak-name editable" contenteditable="true" data-edit="streak" data-id="${st.id}">${esc(st.name)}</div>
+        <div class="streak-sub">${logged ? 'Logged today — keep going' : `Goal ${st.goal} days · ${pct}%`}</div>
+        <div class="progress"><i style="width:${pct}%"></i></div>
+        <div class="streak-ctl">
+          <button class="streak-log" data-action="streak" data-id="${st.id}" ${logged ? 'disabled' : ''}>${logged ? 'Logged ✓' : 'Log today'}</button>
+          <button class="step step--sm" data-action="streak-minus" data-id="${st.id}" aria-label="One day less">${icon('minus')}</button>
+          <button class="step step--sm" data-action="streak-plus" data-id="${st.id}" aria-label="One day more">${icon('plus')}</button>
+          <button class="icon-ghost streak-del" data-action="streak-del" data-id="${st.id}" aria-label="Delete streak" title="Delete streak">${icon('trash')}</button>
+        </div>
+      </div>
+    </li>`;
+  }).join('') : `<li class="todo-empty">No streaks yet. Add one to start a chain.</li>`;
+
+  const journalHtml = s.journal.slice(0, 6).map(j => {
+    const dateText = j.key ? longDate(parseKey(j.key)) : (j.date || '');
+    return `<li><time>${esc(dateText)}</time><span class="editable" contenteditable="true" data-edit="journal" data-id="${esc(j.key || '')}">${esc(j.text)}</span></li>`;
+  }).join('') || `<li class="todo-empty">No lines yet. Write the first one above.</li>`;
+
+  const goalsMini = s.y2027.goals.slice(0, 2).map(g => {
+    const pct = g.goal ? clamp(Math.round((g.value / g.goal) * 100), 0, 100) : 0;
+    return `<li><span class="g-box">
+        <div class="g-row"><span>${esc(g.title)}</span><span class="g-val">${esc(goalPairText(g))}</span></div>
+        <div class="progress"><i style="width:${pct}%"></i></div>
+      </span></li>`;
+  }).join('') || `<li class="todo-empty">No goals yet.</li>`;
+
+  const html = `
+  <div class="bento">
+    <!-- HERO -->
+    <section class="card card--hero a-hero">
+      <div class="hero-top">
+        <div>
+          <div class="hero-date"><span class="m">${MON[t.getMonth()]}</span><span class="d">${pad(t.getDate())}</span></div>
+          <div class="hero-greet">${greeting()}, <span class="hero-name editable" contenteditable="true" data-edit="name" title="Click to change your name">${esc(s.name || 'Riya')}</span>.</div>
+          <div class="hero-sub">Make today a good one.</div>
+        </div>
+        <div class="hero-ring">
+          ${ringSvg(dayPct, 104, 8)}
+          <div class="ring-in"><b>${dayPct}<em>%</em></b><small>today</small></div>
+        </div>
+      </div>
+      <div class="hero-foot">
+        <span class="month">${MON_FULL[t.getMonth()]} ${t.getFullYear()}</span>
+        <div class="progress"><i style="width:${dayPct}%"></i></div>
+        <span class="pct">${dayPct}%</span>
+      </div>
+    </section>
+
+    <!-- BRAIN DUMP -->
+    <section class="card card--brain a-brain">
+      <div class="card-head">
+        <span class="chip">${icon('sparkle')}</span>
+        <span class="card-title">Clear your head</span>
+        <span class="head-note">one thought per line</span>
+      </div>
+      <div class="brain-box">
+        <textarea id="brainDump" class="field" placeholder="dump it all here...">${esc(s.brainDump)}</textarea>
+      </div>
+      <div class="brain-foot">
+        <button class="brain-mic" data-action="brain-mic" id="brainMic" title="Voice input" aria-label="Voice input">${icon('mic')}</button>
+        ${s.brainChips.map(c => `<button class="pill" data-action="brain-chip" data-text="${esc(c)}">+ ${esc(c)}</button>`).join('')}
+        <button class="btn" data-action="brain-sort">Sort it ${icon('arrow')}</button>
+      </div>
+    </section>
+
+    <!-- TOP 3 -->
+    <section class="card card--top3 a-top3">
+      <div class="card-head">
+        <span class="chip">${icon('target')}</span>
+        <span class="card-title">Top 3</span>
+        <span class="head-note"><b>${topDone}</b>/${s.top3.length}</span>
+      </div>
+      <ul class="top3-list">
+        ${s.top3.map((x, i) => `
+          <li class="${x.done ? 'is-done' : ''}">
+            <button class="idx" data-action="top3" data-i="${i}" title="Mark ${x.done ? 'open' : 'done'}">${pad(i + 1)}</button>
+            <span class="txt editable" contenteditable="true" data-edit="top3" data-i="${i}">${esc(x.text)}</span>
+            <button class="icon-ghost top3-del" data-action="top3-del" data-i="${i}" aria-label="Remove priority" title="Remove">${icon('trash')}</button>
+            <button class="tick" data-action="top3" data-i="${i}" aria-label="Mark ${x.done ? 'open' : 'done'}">${icon('check')}</button>
+          </li>`).join('') || `<li class="top3-empty">No priorities yet. Name what matters most.</li>`}
+      </ul>
+      ${s.top3.length < 3 ? `<div class="top3-add">
+        <input id="top3Input" class="field" type="text" placeholder="Add priority ${s.top3.length + 1}..." autocomplete="off" />
+        <button class="step step--accent" data-action="top3-add" aria-label="Add priority">${icon('plus')}</button>
+      </div>` : ''}
+      <div class="top3-foot">
+        <div class="progress"><i style="width:${topPct}%"></i></div>
+        <span>${s.top3.length >= 3 ? 'Full. Remove one to swap it.' : 'Keep it to three.'}</span>
+      </div>
+    </section>
+
+    <!-- TODAY'S PLAN -->
+    <section class="card card--plan a-plan">
+      <div class="card-head">
+        <span class="chip">${icon('clock')}</span>
+        <span class="card-title">Today's plan</span>
+        <span class="head-note"><b>${planDone}</b> of ${s.plan.length}</span>
+        <button class="icon-ghost head-btn" data-action="plan-add-toggle" title="${planFormOpen ? 'Close' : 'Add a session'}" aria-label="Add a session">${icon(planFormOpen ? 'minus' : 'plus')}</button>
+      </div>
+      <ul class="plan-list">${planHtml}</ul>
+      ${planAddForm}
+      <div class="plan-foot">
+        <div class="progress"><i style="width:${planPct}%"></i></div>
+        <span>${!s.plan.length ? 'No sessions yet. Add one with + above.' : planDone === s.plan.length ? 'All done — enjoy the evening.' : `${s.plan.length - planDone} left today`}</span>
+      </div>
+    </section>
+
+    <!-- WATER -->
+    <section class="card card--water a-water">
+      <div class="card-head">
+        <span class="chip">${icon('droplet')}</span>
+        <span class="card-title">Water</span>
+        <span class="head-note">${water * 250} ml</span>
+      </div>
+      <div class="water-body">
+        ${waterGlass(water, s.waterGoal, waterAnim)}
+        <div class="water-meta">
+          <div class="water-count"><span class="num">${water}</span><span class="of">/${s.waterGoal}</span></div>
+          <div class="water-goal-line">
+            <span>GOAL</span>
+            <button class="wstep" data-action="water-goal-minus" aria-label="Lower glass goal">${icon('minus')}</button>
+            <b>${s.waterGoal}</b>
+            <button class="wstep" data-action="water-goal-plus" aria-label="Raise glass goal">${icon('plus')}</button>
+          </div>
+          <div class="water-dots">${waterDots}</div>
+          <div class="water-ctl">
+            <button class="step" data-action="water-minus" aria-label="One glass less">${icon('minus')}</button>
+            <button class="step step--accent" data-action="water-plus" aria-label="One glass more">${icon('plus')}</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLEEP -->
+    <section class="card card--sleep a-sleep">
+      <div class="card-head">
+        <span class="chip">${icon('moon')}</span>
+        <span class="card-title">Sleep</span>
+        <span class="head-note">${sleepLogged.length ? `${sleepLogged.length} night avg` : 'this week'} <b>${avgSleep.toFixed(1)}h</b></span>
+      </div>
+      <div class="sleep-top">
+        <div class="sleep-val"><span class="num">${sleep.toFixed(1)}</span><span class="u">h</span></div>
+        <div class="sleep-btns">
+          <button class="step" data-action="sleep-minus" aria-label="Half an hour less">${icon('minus')}</button>
+          <button class="step step--accent" data-action="sleep-plus" aria-label="Half an hour more">${icon('plus')}</button>
+        </div>
+      </div>
+      <div class="sleep-bars">${sleepBars}</div>
+    </section>
+
+    <!-- EXERCISE -->
+    <section class="card card--move a-move">
+      <div class="card-head">
+        <span class="chip">${icon('activity')}</span>
+        <span class="card-title">Exercise</span>
+        <span class="head-note">${moveDays} of 7 days</span>
+      </div>
+      <div class="move-body">
+        <div class="move-ring">
+          ${ringSvg(movePct, 92, 8, 'rgba(255,255,255,.08)')}
+          <div class="in"><b>${move}</b><small>min</small></div>
+        </div>
+        <div class="move-meta">
+          <div class="goal">Goal <b style="color:var(--accent-2)">${s.moveGoal} min</b> a day.<br>${move >= s.moveGoal ? 'Goal hit. Nice work.' : `${s.moveGoal - move} min to go.`}</div>
+          <div class="move-ctl">
+            <button class="pill" data-action="move-plus" data-n="5">${icon('plus')} 5 min</button>
+            <button class="pill" data-action="move-plus" data-n="1">${icon('plus')} 1</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HABITS -->
+    <section class="card a-habits">
+      <div class="card-head">
+        <span class="chip">${icon('flame')}</span>
+        <span class="card-title">Habits</span>
+        <span class="head-note"><b>${habitDone}</b> of ${s.habits.length} today</span>
+      </div>
+      <ul class="habit-list">${habitsHtml}</ul>
+      <div class="habit-add">
+        <input id="habitInput" class="field" type="text" placeholder="Add a habit..." autocomplete="off" />
+        <button class="step step--accent" data-action="habit-add" aria-label="Add habit">${icon('plus')}</button>
+      </div>
+    </section>
+
+    <!-- READING -->
+    <section class="card card--reading a-reading">
+      <div class="card-head">
+        <span class="chip">${icon('book')}</span>
+        <span class="card-title">Reading</span>
+        <span class="head-note">${s.reading.minutesWeek} min this week</span>
+      </div>
+      <div class="book-title editable" contenteditable="true" data-edit="read-book" title="Click to edit the book">${esc(s.reading.book)}</div>
+      <div class="book-author editable" contenteditable="true" data-edit="read-author" title="Click to edit the author">${esc(s.reading.author)}</div>
+      <div class="reading-val"><span class="num">${s.reading.pages}</span><span class="of">/<span class="editable" contenteditable="true" data-edit="read-goal" title="Click to change your daily page goal">${s.reading.goal}</span> pages</span></div>
+      <div class="progress"><i style="width:${readPct}%"></i></div>
+      <div class="reading-foot" style="margin-top:12px">
+        <div class="reading-ctl">
+          <button class="step" data-action="read-minus" aria-label="One page less">${icon('minus')}</button>
+          <button class="step step--accent" data-action="read-plus" aria-label="One page more">${icon('plus')}</button>
+        </div>
+        <span class="reading-note">${s.reading.pages >= s.reading.goal ? 'Daily pages done ✓' : `About <b>${Math.max(1, (s.reading.goal - s.reading.pages) * 2)}</b> min left`}</span>
+      </div>
+    </section>
+
+    <!-- CHECK-IN -->
+    <section class="card card--checkin a-checkin">
+      <div class="card-head">
+        <span class="chip">${icon('heart')}</span>
+        <span class="card-title">Check-in</span>
+        <span class="head-note">how's your energy?</span>
+      </div>
+      <div class="mood-row">
+        ${MOODS.map((m, i) => `
+          <button class="mood ${moodIdx === i ? 'is-on' : ''}" data-action="mood" data-i="${i}" title="${m.l}">
+            <span class="face">${m.e}</span><span>${m.l}</span>
+          </button>`).join('')}
+      </div>
+      <p class="checkin-note">${moodIdx === null || moodIdx === undefined ? 'Tap a face to log how you feel today.' : mood.note}</p>
+    </section>
+
+    <!-- THE LIST -->
+    <section class="card card--list a-list" id="cardList">
+      <div class="card-head">
+        <span class="chip">${icon('list')}</span>
+        <span class="card-title">The list</span>
+        <span class="head-note">quick things</span>
+      </div>
+      <ul class="todo-list">${todosHtml}</ul>
+      <div class="todo-add">
+        <input id="todoInput" class="field" type="text" placeholder="Add a thing within the next 5 minutes..." autocomplete="off" />
+        <button class="step step--accent" data-action="todo-add" aria-label="Add todo">${icon('plus')}</button>
+      </div>
+      <div class="todo-foot"><span>Small things, out of your head.</span><b>${openTodos} open</b></div>
+    </section>
+
+    <!-- STREAKS -->
+    <section class="card a-streaks">
+      <div class="card-head">
+        <span class="chip">${icon('flame')}</span>
+        <span class="card-title">Streaks</span>
+        <span class="head-note">don't break the chain</span>
+      </div>
+      <ul class="streak-list">${streaksHtml}</ul>
+      <div class="streak-add">
+        <input id="streakName" class="field" type="text" placeholder="New streak (e.g. Drink 2L water)" autocomplete="off" />
+        <input id="streakGoal" class="field streak-goal" type="number" min="1" max="999" value="21" title="Goal days" aria-label="Goal days" />
+        <button class="step step--accent" data-action="streak-add" aria-label="Add streak">${icon('plus')}</button>
+      </div>
+    </section>
+
+    <!-- ONE LINE A DAY -->
+    <section class="card card--oneline a-oneline">
+      <div class="card-head">
+        <span class="chip">${icon('pen')}</span>
+        <span class="card-title">One line a day</span>
+        <span class="head-note">${s.journal.length} lines</span>
+      </div>
+      <div class="oneline-form">
+        <input id="onelineInput" class="field" type="text" placeholder="Write a line about today..." autocomplete="off" />
+        <button class="btn" data-action="oneline-save">Save</button>
+      </div>
+      <ul class="oneline-list">${journalHtml}</ul>
+    </section>
+
+    <!-- 2027 MINI -->
+    <section class="card card--y2027 a-y2027">
+      <div class="card-head">
+        <span class="chip">${icon('star')}</span>
+        <span class="card-title">${dl.year}</span>
+        <span class="head-note">word of the year</span>
+      </div>
+      <div class="word-line"><span class="word">${esc(word)}</span></div>
+      <ul class="goal-mini">${goalsMini}</ul>
+      <div class="countdown"><b>${dl.days}</b> days until ${dl.year} · open the year tab ${icon('arrow')}</div>
+    </section>
+  </div>`;
+
+  const view = $('#view-today');
+  view.innerHTML = html;
+  if (focusSel) {
+    const el = document.getElementById(focusSel);
+    if (el) { el.focus(); try { if (el.setSelectionRange && typeof el.value === 'string' && el.type !== 'time' && el.type !== 'number') el.setSelectionRange(el.value.length, el.value.length); } catch (err) { /* input type has no text cursor */ } }
+  }
+}
+
+/* ---------- today actions ---------- */
+function addTodo() {
+  const input = $('#todoInput');
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text) return;
+  state.todos.push({ id: uid(), text, done: false });
+  save(); renderToday('todoInput');
+}
+function addTop3() {
+  const input = $('#top3Input');
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text) { toast('Type a priority first.'); return; }
+  if (state.top3.length >= 3) return;
+  state.top3.push({ text, done: false });
+  save(); renderToday(state.top3.length < 3 ? 'top3Input' : null);
+}
+function addHabit() {
+  const input = $('#habitInput');
+  if (!input) return;
+  const name = input.value.trim();
+  if (!name) { toast('Type a habit first.'); return; }
+  state.habits.push({ id: uid(), name });
+  save(); renderToday('habitInput');
+}
+function addPlan() {
+  const tm = $('#planTime'), tt = $('#planTitle');
+  if (!tm || !tt) return;
+  const title = tt.value.trim();
+  if (!title) { toast('Give the session a name.'); tt.focus(); return; }
+  if (!tm.value) { toast('Pick a time for the session.'); tm.focus(); return; }
+  const [h, m] = tm.value.split(':').map(Number);
+  state.plan.push({ t: pad(h) + ':' + pad(m), label: fmtTime(h + m / 60), title, done: false });
+  state.plan.sort((a, b) => parseTimeLabel(a.label) - parseTimeLabel(b.label));
+  planFormOpen = false;
+  save(); renderToday();
+}
+function addStreak() {
+  const nameEl = $('#streakName'), goalEl = $('#streakGoal');
+  if (!nameEl) return;
+  const name = nameEl.value.trim();
+  if (!name) { toast('Name the streak first.'); return; }
+  const goal = clamp(Math.round(Number(goalEl ? goalEl.value : 21) || 21), 1, 999);
+  state.streaks.push({ id: uid(), name, days: 0, goal, lastLogged: null });
+  save(); renderToday('streakName');
+}
+function sortBrain() {
+  const lines = (state.brainDump || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+  if (!lines.length) { toast('Write a thought first, then press Sort it.'); return; }
+  let added = 0;
+  lines.forEach(t => {
+    if (!state.todos.some(x => x.text.toLowerCase() === t.toLowerCase())) {
+      state.todos.push({ id: uid(), text: t, done: false });
+      added++;
+    }
+  });
+  state.brainDump = '';
+  save(); renderToday();
+  toast(`Sorted <b>${added}</b> ${added === 1 ? 'thought' : 'thoughts'} into The List.`, 'Open list', () => {
+    const el = $('#cardList');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+}
+function saveOneline() {
+  const input = $('#onelineInput');
+  if (!input) return;
+  const text = input.value.trim();
+  if (!text) return;
+  const n = new Date();
+  const key = dateKey(n);
+  const existing = state.journal.find(j => j.key === key);
+  if (existing) existing.text = text;
+  else state.journal.unshift({ key, text });
+  state.journal.sort((a, b) => String(b.key || '').localeCompare(String(a.key || '')));
+  save(); renderToday('onelineInput');
+  toast(`Saved for ${longDate(n)}.`);
+}
+function logStreak(id) {
+  const st = state.streaks.find(x => x.id === id);
+  if (!st || st.lastLogged === dateKey(TODAY)) return;
+  st.days += 1;
+  st.lastLogged = dateKey(TODAY);
+  save(); renderToday();
+  toast(`<b>${esc(st.name)}</b> logged — ${st.days} days in a row.`);
+}
+let recognizer = null;
+function startVoice() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { toast('Voice input is not available in this browser.'); return; }
+  const mic = $('#brainMic');
+  if (recognizer) { try { recognizer.stop(); } catch (e) {} recognizer = null; mic.classList.remove('is-live'); return; }
+  try {
+    recognizer = new SR();
+    recognizer.lang = 'en-US';
+    recognizer.interimResults = false;
+    recognizer.onresult = ev => {
+      const text = Array.from(ev.results).map(r => r[0].transcript).join(' ').trim();
+      if (text) {
+        state.brainDump = ((state.brainDump || '').trim() ? state.brainDump.trim() + '\n' : '') + text;
+        save(); renderToday();
+        toast('Thought added from your voice.');
+      }
+    };
+    recognizer.onerror = () => { toast('Could not hear anything. Try again.'); };
+    recognizer.onend = () => { recognizer = null; const m = $('#brainMic'); if (m) m.classList.remove('is-live'); };
+    recognizer.start();
+    mic.classList.add('is-live');
+  } catch (e) { toast('Voice input could not start in this browser.'); recognizer = null; }
+}
+
+function bindToday() {
+  const view = $('#view-today');
+  view.addEventListener('click', e => {
+    if (e.target.closest('[contenteditable="true"]')) return;
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    const d = DOW_IDX;
+    switch (el.dataset.action) {
+      case 'water-plus': {
+        const today = ensureDay(TODAY);
+        const prev = today.water;
+        today.water = clamp(today.water + 1, 0, state.waterGoal); waterPrev = prev;
+        save(); renderToday(); break;
+      }
+      case 'water-minus': {
+        const today = ensureDay(TODAY);
+        const prev = today.water;
+        today.water = clamp(today.water - 1, 0, state.waterGoal); waterPrev = prev;
+        save(); renderToday(); break;
+      }
+      case 'water-goal-plus':
+        state.waterGoal = clamp(state.waterGoal + 1, 1, 20); save(); renderToday(); break;
+      case 'water-goal-minus':
+        state.waterGoal = clamp(state.waterGoal - 1, 1, 20);
+        if (ensureDay(TODAY).water > state.waterGoal) ensureDay(TODAY).water = state.waterGoal;
+        save(); renderToday(); break;
+      case 'sleep-plus': {
+        const today = ensureDay(TODAY);
+        today.sleep = clamp(+(today.sleep + 0.5).toFixed(1), 0, 12); save(); renderToday(); break;
+      }
+      case 'sleep-minus': {
+        const today = ensureDay(TODAY);
+        today.sleep = clamp(+(today.sleep - 0.5).toFixed(1), 0, 12); save(); renderToday(); break;
+      }
+      case 'move-plus': {
+        const today = ensureDay(TODAY);
+        today.move = clamp(today.move + (+el.dataset.n || 1), 0, 600); save(); renderToday(); break;
+      }
+      case 'habit': {
+        const h = state.habits.find(x => x.id === el.dataset.id); if (!h) break;
+        const arr = ensureDay(TODAY).habitsDone;
+        const at = arr.indexOf(h.id);
+        if (at >= 0) arr.splice(at, 1); else arr.push(h.id);
+        save(); renderToday(); break;
+      }
+      case 'habit-add': addHabit(); break;
+      case 'habit-del': {
+        if (!confirm('Delete this habit?')) break;
+        state.habits = state.habits.filter(x => x.id !== el.dataset.id);
+        save(); renderToday(); break;
+      }
+      case 'read-plus':
+        state.reading.pages = clamp(state.reading.pages + 1, 0, state.reading.goal); save(); renderToday(); break;
+      case 'read-minus':
+        state.reading.pages = clamp(state.reading.pages - 1, 0, state.reading.goal); save(); renderToday(); break;
+      case 'mood':
+        ensureDay(TODAY).mood = +el.dataset.i; save(); renderToday(); break;
+      case 'top3': {
+        const item = state.top3[+el.dataset.i]; if (!item) break; item.done = !item.done; save(); renderToday(); break;
+      }
+      case 'top3-add': addTop3(); break;
+      case 'top3-del': state.top3.splice(+el.dataset.i, 1); save(); renderToday(); break;
+      case 'plan': {
+        const p = state.plan[+el.dataset.i]; if (!p) break; p.done = !p.done; save(); renderToday(); break;
+      }
+      case 'plan-add-toggle': planFormOpen = !planFormOpen; renderToday(planFormOpen ? 'planTime' : null); break;
+      case 'plan-add': addPlan(); break;
+      case 'plan-del': state.plan.splice(+el.dataset.i, 1); planFormOpen = false; save(); renderToday(); break;
+      case 'brain-chip': {
+        const txt = el.dataset.text || '';
+        state.brainDump = ((state.brainDump || '').replace(/\s+$/, '') ? state.brainDump.replace(/\s+$/, '') + '\n' : '') + txt;
+        save(); renderToday('brainDump'); break;
+      }
+      case 'brain-sort': sortBrain(); break;
+      case 'brain-mic': startVoice(); break;
+      case 'todo-add': addTodo(); break;
+      case 'todo-toggle': {
+        const t = state.todos.find(x => x.id === el.dataset.id); if (!t) break; t.done = !t.done; save(); renderToday(); break;
+      }
+      case 'todo-del': {
+        state.todos = state.todos.filter(x => x.id !== el.dataset.id); save(); renderToday(); break;
+      }
+      case 'streak': logStreak(el.dataset.id); break;
+      case 'streak-plus': { const st = state.streaks.find(x => x.id === el.dataset.id); if (st) { st.days = clamp(st.days + 1, 0, 9999); save(); renderToday(); } break; }
+      case 'streak-minus': { const st = state.streaks.find(x => x.id === el.dataset.id); if (st) { st.days = clamp(st.days - 1, 0, 9999); save(); renderToday(); } break; }
+      case 'streak-add': addStreak(); break;
+      case 'streak-del': {
+        if (!confirm('Delete this streak?')) break;
+        state.streaks = state.streaks.filter(x => x.id !== el.dataset.id);
+        save(); renderToday(); break;
+      }
+      case 'oneline-save': saveOneline(); break;
+    }
+  });
+  view.addEventListener('input', e => {
+    if (e.target.id === 'brainDump') { state.brainDump = e.target.value; save(); }
+  });
+  view.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    if (e.target.isContentEditable) { e.preventDefault(); e.target.blur(); return; }
+    if (e.target.id === 'todoInput') { e.preventDefault(); addTodo(); }
+    if (e.target.id === 'onelineInput') { e.preventDefault(); saveOneline(); }
+    if (e.target.id === 'top3Input') { e.preventDefault(); addTop3(); }
+    if (e.target.id === 'habitInput') { e.preventDefault(); addHabit(); }
+    if (e.target.id === 'planTitle') { e.preventDefault(); addPlan(); }
+    if (e.target.id === 'streakName' || e.target.id === 'streakGoal') { e.preventDefault(); addStreak(); }
+  });
+  view.addEventListener('focusout', e => {
+    const el = e.target.closest ? e.target.closest('[data-edit]') : null;
+    if (!el) return;
+    const kind = el.dataset.edit;
+    const txt = el.textContent.replace(/\s+/g, ' ').trim();
+    let changed = false, rerender = false;
+    const needText = () => { if (!txt) { rerender = true; return false; } return true; };
+    if (kind === 'name') {
+      if (!txt) rerender = true;
+      else if (txt !== state.name) { state.name = txt.slice(0, 24); changed = true; syncName(); }
+    } else if (kind === 'top3') {
+      const x = state.top3[+el.dataset.i];
+      if (x && needText() && x.text !== txt) { x.text = txt; changed = true; }
+    } else if (kind === 'plan') {
+      const p = state.plan[+el.dataset.i];
+      if (p && needText() && p.title !== txt) { p.title = txt; changed = true; }
+    } else if (kind === 'habit') {
+      const h = state.habits.find(x => x.id === el.dataset.id);
+      if (h && needText() && h.name !== txt) { h.name = txt; changed = true; }
+    } else if (kind === 'streak') {
+      const st = state.streaks.find(x => x.id === el.dataset.id);
+      if (st && needText() && st.name !== txt) { st.name = txt; changed = true; }
+    } else if (kind === 'todo') {
+      const t = state.todos.find(x => x.id === el.dataset.id);
+      if (t) { if (!txt) { state.todos = state.todos.filter(x => x.id !== t.id); rerender = true; } else if (t.text !== txt) { t.text = txt; changed = true; } }
+    } else if (kind === 'read-book') {
+      if (needText() && state.reading.book !== txt) { state.reading.book = txt; changed = true; }
+    } else if (kind === 'read-author') {
+      if (needText() && state.reading.author !== txt) { state.reading.author = txt; changed = true; }
+    } else if (kind === 'read-goal') {
+      const n = parseInt(txt, 10);
+      if (n > 0) state.reading.goal = clamp(n, 1, 9999);
+      if (state.reading.pages > state.reading.goal) state.reading.pages = state.reading.goal;
+      changed = true; rerender = true;
+    } else if (kind === 'journal') {
+      const j = state.journal.find(x => x.key && x.key === el.dataset.id);
+      if (j) { if (!txt) { state.journal = state.journal.filter(x => x !== j); rerender = true; } else if (j.text !== txt) { j.text = txt; changed = true; } }
+    }
+    if (changed) save();
+    if (rerender) { save(); renderToday(); }
+  });
+}
+
+/* ============================================================
+   WEEK VIEW
+   ============================================================ */
+const H0 = 6, H1 = 23, HH = 48;
+
+function rangeLabel(ws) {
+  const we = addDays(ws, 6);
+  const m1 = MON_TITLE[ws.getMonth()], m2 = MON_TITLE[we.getMonth()];
+  if (ws.getFullYear() !== we.getFullYear()) return `${m1} ${ws.getDate()}, ${ws.getFullYear()} – ${m2} ${we.getDate()}, ${we.getFullYear()}`;
+  if (ws.getMonth() === we.getMonth()) return `${m1} ${ws.getDate()} – ${we.getDate()}, ${we.getFullYear()}`;
+  return `${m1} ${ws.getDate()} – ${m2} ${we.getDate()}, ${we.getFullYear()}`;
+}
+
+function renderWeek(resetScroll) {
+  const body0 = $('#weekBody');
+  if (body0 && !resetScroll) weekScroll = body0.scrollTop;
+  const ws = addDays(weekStart(TODAY), weekOffset * 7);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+  const thisWeek = weekOffset === 0;
+  const d = DOW_IDX;
+
+  const head = days.map(day => {
+    const isT = sameDay(day, TODAY);
+    return `<div class="wd ${isT ? 'is-today' : ''}"><div class="dow">${DOW_SHORT[day.getDay()]}</div><div class="dnum">${day.getDate()}</div></div>`;
+  }).join('');
+
+  let hours = '';
+  for (let h = H0; h < H1; h++) {
+    const top = (h - H0) * HH;
+    hours += `<span style="top:${top}px">${h === 12 ? '12 pm' : h > 12 ? (h - 12) + ' pm' : h + ' am'}</span>`;
+  }
+
+  const cols = days.map((day, i) => {
+    const evs = state.events.filter(ev => ev.day === i).sort((a, b) => a.start - b.start).map(ev => {
+      const top = (ev.start - H0) * HH + 2;
+      const hgt = Math.max(26, ev.dur * HH - 4);
+      const cls = ev.hot ? 'is-hot' : '';
+      const compact = hgt < 44 ? ' short' : '';
+      return `<button class="wev ${cls}${compact}" data-id="${ev.id}" type="button" style="top:${top}px;height:${hgt}px" title="${esc(ev.title)} · ${fmtTime(ev.start)}">
+        <b>${esc(ev.title)}</b><span>${fmtTime(ev.start)}${hgt > 40 && ev.dur >= 1 ? ' – ' + fmtTime(ev.start + ev.dur) : ''}</span>
+      </button>`;
+    }).join('');
+    return `<div class="week-col ${sameDay(day, TODAY) ? 'is-today' : ''}">${evs}</div>`;
+  }).join('');
+
+  const habitIds = new Set(state.habits.map(h => h.id));
+  const dayEntries = days.map(dt => getDay(dt));
+  const habitCells = dayEntries.reduce((a, e) => a + (e ? (e.habitsDone || []).filter(id => habitIds.has(id)).length : 0), 0);
+  const habitCellTotal = state.habits.length * 7;
+  const habitWeekPct = habitCellTotal ? Math.round((habitCells / habitCellTotal) * 100) : 0;
+  const sleepVals = dayEntries.filter(e => e && e.sleep > 0).map(e => e.sleep);
+  const avgSleep = sleepVals.length ? avg(sleepVals) : 0;
+  const moveTotal = dayEntries.reduce((a, e) => a + (e ? (e.move || 0) : 0), 0);
+  const waterVals = dayEntries.filter(e => e && e.water > 0).map(e => e.water);
+  const waterAvg = waterVals.length ? avg(waterVals) : 0;
+
+  const mini = days.map((day, i) => {
+    const e = dayEntries[i];
+    const done = e ? state.habits.filter(h => e.habitsDone.includes(h.id)).length : 0;
+    const pct = state.habits.length ? Math.round((done / state.habits.length) * 100) : 0;
+    return `<div class="mini-day"><span class="mini-ring ${done ? 'on' : ''}">${done ? pct + '%' : '·'}</span>${DOW_SHORT[day.getDay()][0]}</div>`;
+  }).join('');
+
+  const html = `
+  <div class="page-head">
+    <div>
+      <h2>Your <em>week</em></h2>
+      <p>Drag an event to a new slot, or tap it to move it one day ahead. ${thisWeek ? 'Today is highlighted.' : 'You are viewing another week.'}</p>
+    </div>
+    <span class="spacer"></span>
+    <div class="week-nav">
+      <button class="icon-btn" data-wnav="prev" aria-label="Previous week">${icon('chevL')}</button>
+      <span class="week-label">${rangeLabel(ws)}</span>
+      <button class="icon-btn" data-wnav="next" aria-label="Next week">${icon('chevR')}</button>
+      ${thisWeek ? '' : `<button class="btn btn--ghost" data-wnav="today">Back to today</button>`}
+    </div>
+  </div>
+
+  <div class="week-layout">
+    <div class="card week-grid-card">
+      <div class="week-head">
+        <div class="wd" style="border-left:0"></div>${head}
+      </div>
+      <div class="week-body" id="weekBody">
+        <div class="week-hours">${hours}</div>
+        ${cols}
+      </div>
+    </div>
+
+    <aside class="week-side">
+      <div class="card card--weeknum">
+        <div class="card-head">
+          <span class="chip">${icon('flame')}</span>
+          <span class="card-title">The week in numbers</span>
+        </div>
+        <div class="wn-num">${habitWeekPct}%</div>
+        <div class="wn-label">of your habits showed up this week. Keep the streak warm.</div>
+        <div class="wn-grid">
+          <div><b>${avgSleep.toFixed(1)}h</b><span>SLEEP AVERAGE</span></div>
+          <div><b>${moveTotal} min</b><span>EXERCISE</span></div>
+          <div><b>${waterAvg.toFixed(1)}</b><span>GLASSES / DAY</span></div>
+          <div><b>${state.journal.length}</b><span>JOURNAL LINES</span></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="chip">${icon('activity')}</span>
+          <span class="card-title">Habit pulse</span>
+          <span class="head-note">this week</span>
+        </div>
+        <div class="mini-week">${mini}</div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="chip">${icon('target')}</span>
+          <span class="card-title">Focus for the week</span>
+        </div>
+        <ul class="week-note-list">
+          ${state.top3.map(x => `<li><i></i><span style="${x.done ? 'text-decoration:line-through;opacity:.65' : ''}">${esc(x.text)}</span><b>${x.done ? 'Done' : 'Open'}</b></li>`).join('')}
+          ${state.y2027.goals.slice(0, 2).map(g => `<li><i></i><span>${esc(g.title)}</span><b>${g.value}/${g.goal}</b></li>`).join('')}
+        </ul>
+      </div>
+    </aside>
+  </div>`;
+
+  $('#view-week').innerHTML = html;
+  const body = $('#weekBody');
+  if (body) {
+    if (resetScroll || weekScroll === null) {
+      const targetH = thisWeek ? clamp(new Date().getHours() - 7, 0, 12) : 2;
+      body.scrollTop = targetH * HH;
+    } else {
+      body.scrollTop = weekScroll;
+    }
+  }
+}
+
+function onEventClick(id) {
+  const ev = state.events.find(e => e.id === id);
+  if (!ev) return;
+  const ws = addDays(weekStart(TODAY), weekOffset * 7);
+  const day = addDays(ws, ev.day);
+  toast(`<b>${esc(ev.title)}</b> · ${DOW_SHORT[day.getDay()]} ${fmtTime(ev.start)}`, 'Move +1 day', () => {
+    const oldDay = ev.day;
+    ev.day = (ev.day + 1) % 7;
+    save(); renderWeek();
+    const nd = addDays(ws, ev.day);
+    toast(`Moved to ${DOW_SHORT[nd.getDay()]}, ${fmtTime(ev.start)}`, 'Undo', () => {
+      ev.day = oldDay; save(); renderWeek();
+    });
+  });
+}
+
+function bindWeek() {
+  const view = $('#view-week');
+  let drag = null;
+  let justDragged = false;
+
+  view.addEventListener('click', e => {
+    if (justDragged) return;
+    const nav = e.target.closest('[data-wnav]');
+    if (nav) {
+      const k = nav.dataset.wnav;
+      if (k === 'prev') weekOffset -= 1;
+      else if (k === 'next') weekOffset += 1;
+      else weekOffset = 0;
+      renderWeek(true);
+      return;
+    }
+    const ev = e.target.closest('.wev');
+    if (ev) onEventClick(ev.dataset.id);
+  });
+
+  view.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch' || e.button !== 0) return;
+    const el = e.target.closest('.wev');
+    if (!el) return;
+    const ev = state.events.find(x => x.id === el.dataset.id);
+    const body = $('#weekBody');
+    if (!ev || !body) return;
+    const rect = el.getBoundingClientRect();
+    drag = { ev, el, body, x0: e.clientX, y0: e.clientY, grabY: e.clientY - rect.top, moved: false, targetDay: ev.day, targetStart: ev.start };
+  });
+
+  window.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < 6) return;
+      drag.moved = true;
+      drag.el.classList.add('is-dragging');
+    }
+    const r = drag.body.getBoundingClientRect();
+    const colW = (r.width - 62) / 7;
+    const relX = e.clientX - r.left - 62;
+    drag.targetDay = clamp(Math.floor(relX / colW), 0, 6);
+    const contentY = e.clientY - r.top + drag.body.scrollTop - drag.grabY;
+    let st = H0 + (contentY - 2) / HH;
+    st = Math.round(st * 4) / 4;
+    st = clamp(st, H0, Math.min(H1 - 0.25, H1 - drag.ev.dur));
+    drag.targetStart = st;
+    drag.el.style.transform = `translate(${(dx + (drag.targetDay - drag.ev.day) * colW).toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    $$('.week-col', drag.body).forEach((c, i) => c.classList.toggle('is-drop', i === drag.targetDay && (drag.targetDay !== drag.ev.day || drag.targetStart !== drag.ev.start)));
+  });
+
+  function endDrag() {
+    if (!drag) return;
+    const d = drag; drag = null;
+    d.el.classList.remove('is-dragging');
+    d.el.style.transform = '';
+    $$('.week-col', d.body).forEach(c => c.classList.remove('is-drop'));
+    if (!d.moved) return;
+    justDragged = true;
+    setTimeout(() => { justDragged = false; }, 60);
+    const ev = d.ev;
+    if (d.targetDay === ev.day && d.targetStart === ev.start) return;
+    const old = { day: ev.day, start: ev.start };
+    ev.day = d.targetDay; ev.start = d.targetStart;
+    save(); renderWeek();
+    const ws = addDays(weekStart(TODAY), weekOffset * 7);
+    const nd = addDays(ws, ev.day);
+    toast(`Moved <b>${esc(ev.title)}</b> to ${DOW_SHORT[nd.getDay()]} ${fmtTime(ev.start)}`, 'Undo', () => {
+      ev.day = old.day; ev.start = old.start; save(); renderWeek();
+    });
+  }
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+}
+
+/* ============================================================
+   2027 VIEW
+   ============================================================ */
+function renderY2027() {
+  const y = state.y2027;
+  const dl = daysLeftToYear();
+  const year = dl.year;
+  const done = y.goals.filter(g => g.value >= g.goal).length;
+
+  const newGoalForm = goalForm && goalForm.mode === 'new' ? `
+    <li class="goal-item goal-form">
+      <div class="goal-form-row">
+        <input class="field" id="goalTitle" type="text" placeholder="Goal name (e.g. Save for a trip)" />
+        <input class="field goal-target-input" id="goalTarget" type="number" min="1" placeholder="Target" />
+        <input class="field goal-unit-input" id="goalUnit" type="text" placeholder="Unit (km, ₹)" maxlength="8" />
+      </div>
+      <div class="goal-form-actions">
+        <button class="btn" data-action="goal-create">Add goal</button>
+        <button class="btn btn--ghost" data-action="goal-cancel">Cancel</button>
+      </div>
+    </li>` : '';
+  const goalsHtml = (y.goals.length ? y.goals.map(g => {
+    if (goalForm && goalForm.mode === 'edit' && goalForm.id === g.id) {
+      return `<li class="goal-item goal-form">
+      <div class="goal-form-row">
+        <input class="field" id="goalTitle" type="text" value="${esc(g.title)}" placeholder="Goal name" />
+        <input class="field goal-target-input" id="goalTarget" type="number" min="1" value="${g.goal}" placeholder="Target" />
+        <input class="field goal-unit-input" id="goalUnit" type="text" value="${esc(g.unit)}" placeholder="Unit" maxlength="8" />
+      </div>
+      <div class="goal-form-actions">
+        <button class="btn" data-action="goal-save" data-id="${g.id}">Save</button>
+        <button class="btn btn--ghost" data-action="goal-cancel">Cancel</button>
+      </div>
+    </li>`;
+    }
+    const pct = g.goal ? clamp(Math.round((g.value / g.goal) * 100), 0, 100) : 0;
+    const complete = g.value >= g.goal;
+    const remain = Math.max(0, g.goal - g.value);
+    const remainTxt = g.unit === '₹' ? fmtMoney(remain) : `${remain} ${esc(g.unit)}`;
+    return `<li class="goal-item" style="${complete ? 'border-color:rgba(255,150,80,.5);background:linear-gradient(160deg,rgba(255,110,40,.16),rgba(18,11,9,.45))' : ''}">
+      <div class="goal-head">
+        <span class="g-title">${esc(g.title)}</span>
+        <span class="g-num">${esc(goalPairText(g))}</span>
+      </div>
+      <div class="progress"><i style="width:${pct}%"></i></div>
+      <div class="goal-sub">
+        <span>${complete ? '✓ Complete — beautifully done.' : `${pct}% there · ${remainTxt} to go`}</span>
+        <span class="goal-ctl">
+          <button class="icon-ghost" data-action="goal-edit" data-id="${g.id}" aria-label="Edit goal" title="Edit goal">${icon('pen')}</button>
+          <button class="step" data-action="goal-minus" data-id="${g.id}" aria-label="One step back">${icon('minus')}</button>
+          <button class="step step--accent" data-action="goal-plus" data-id="${g.id}" aria-label="One step forward">${icon('plus')}</button>
+          <button class="icon-ghost goal-del" data-action="goal-del" data-id="${g.id}" aria-label="Delete goal" title="Delete goal">${icon('trash')}</button>
+        </span>
+      </div>
+    </li>`;
+  }).join('') : `<li class="todo-empty">No goals yet. Add one with + above.</li>`) + newGoalForm;
+
+  const html = `
+  <div class="page-head">
+    <div>
+      <h2>The year <em>${year}</em></h2>
+      <p>One word, a few goals, and a clear direction for the year ahead. Click a quarter to edit it.</p>
+    </div>
+  </div>
+
+  <div class="y2027-layout">
+    <section class="card card--bigyear">
+      <div class="by-num">${year}</div>
+      <div class="by-right">
+        <div class="cd"><b>${dl.days}</b> ${dl.days === 1 ? 'day' : 'days'} to go</div>
+        <p>A blank page starts in January. Set the direction now, then let the small days do the work.</p>
+      </div>
+    </section>
+
+    <div style="display:flex;flex-direction:column;gap:15px">
+      <section class="card word-card">
+        <div class="card-head">
+          <span class="chip">${icon('sparkle')}</span>
+          <span class="card-title">Word of the year</span>
+          <span class="head-note">one word to steer ${year}</span>
+        </div>
+        <div class="word-big" id="wordBig">${esc(y.word || '—')}</div>
+        <input class="word-input" id="wordInput" type="text" maxlength="14" value="${esc(y.word)}" placeholder="TYPE A WORD" aria-label="Word of the year" />
+        <p style="margin:0;font-size:11.5px;color:var(--dim);line-height:1.5">Pick a word you want to feel at the end of ${year}. It shows up on your Today page too.</p>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <span class="chip">${icon('calendar')}</span>
+          <span class="card-title">Quarterly focus</span>
+          <span class="head-note">one focus per quarter</span>
+        </div>
+        <div class="quarter-grid">
+          ${(y.quarters || []).map((q, i) => `<div class="q-card"><div class="q-label">${QUARTERS[i]}</div><p class="editable" contenteditable="true" data-edit="quarter" data-i="${i}" title="Click to edit">${esc(q)}</p></div>`).join('')}
+        </div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <span class="chip">${icon('target')}</span>
+        <span class="card-title">${year} goals</span>
+        <span class="head-note"><b>${done}</b> of ${y.goals.length} complete</span>
+        <button class="icon-ghost head-btn" data-action="goal-new-toggle" title="Add a goal" aria-label="Add a goal">${icon('plus')}</button>
+      </div>
+      <ul class="goal-list">${goalsHtml}</ul>
+    </section>
+  </div>`;
+
+  $('#view-y2027').innerHTML = html;
+}
+
+function createGoal() {
+  const title = (($('#goalTitle') || {}).value || '').trim();
+  const target = Math.max(1, Math.round(Number((($('#goalTarget') || {}).value) || 0)));
+  const unit = ((($('#goalUnit') || {}).value || '').trim()) || 'times';
+  if (!title || !target) { toast('Add a goal name and a target number.'); return; }
+  const goal = { id: uid(), title, value: 0, goal: target, unit };
+  if (unit === '₹') goal.step = Math.max(1000, Math.round(target / 100 / 1000) * 1000);
+  state.y2027.goals.push(goal);
+  goalForm = null; save(); renderY2027();
+  toast('Goal added.');
+}
+function saveGoal(id) {
+  const g = state.y2027.goals.find(x => x.id === id); if (!g) return;
+  const title = (($('#goalTitle') || {}).value || '').trim() || g.title;
+  const target = Math.max(1, Math.round(Number((($('#goalTarget') || {}).value) || g.goal)));
+  const unit = ((($('#goalUnit') || {}).value || '').trim()) || g.unit;
+  g.title = title; g.goal = target;
+  if (unit !== g.unit) { g.unit = unit; if (unit === '₹') g.step = Math.max(1000, Math.round(target / 100 / 1000) * 1000); else delete g.step; }
+  if (g.value > g.goal) g.value = g.goal;
+  goalForm = null; save(); renderY2027();
+}
+function bindY2027() {
+  const view = $('#view-y2027');
+  view.addEventListener('click', e => {
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    const act = el.dataset.action;
+    if (act === 'goal-new-toggle') {
+      goalForm = (goalForm && goalForm.mode === 'new') ? null : { mode: 'new' };
+      renderY2027();
+      const t = $('#goalTitle'); if (t) t.focus();
+      return;
+    }
+    if (act === 'goal-cancel') { goalForm = null; renderY2027(); return; }
+    if (act === 'goal-edit') {
+      goalForm = { mode: 'edit', id: el.dataset.id };
+      renderY2027();
+      const t = $('#goalTitle'); if (t) t.focus();
+      return;
+    }
+    if (act === 'goal-del') {
+      if (!confirm('Delete this goal?')) return;
+      state.y2027.goals = state.y2027.goals.filter(g => g.id !== el.dataset.id);
+      goalForm = null; save(); renderY2027(); return;
+    }
+    if (act === 'goal-create') { createGoal(); return; }
+    if (act === 'goal-save') { saveGoal(el.dataset.id); return; }
+    const g = state.y2027.goals.find(x => x.id === el.dataset.id);
+    if (!g) return;
+    if (act === 'goal-plus') g.value = clamp(g.value + goalStep(g), 0, g.goal);
+    if (act === 'goal-minus') g.value = clamp(g.value - goalStep(g), 0, g.goal);
+    save(); renderY2027();
+  });
+  view.addEventListener('input', e => {
+    if (e.target.id === 'wordInput') {
+      const w = e.target.value.toUpperCase().replace(/[^A-Z0-9 '&-]/g, '').slice(0, 14);
+      if (e.target.value !== w) e.target.value = w;
+      state.y2027.word = w;
+      const big = $('#wordBig');
+      if (big) big.textContent = w || '—';
+      save();
+    }
+  });
+  view.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    if (e.target.isContentEditable) { e.preventDefault(); e.target.blur(); return; }
+    if (e.target.id && e.target.id.indexOf('goal') === 0) {
+      e.preventDefault();
+      if (goalForm && goalForm.mode === 'edit') saveGoal(goalForm.id); else createGoal();
+    }
+  });
+  view.addEventListener('focusout', e => {
+    const el = e.target.closest ? e.target.closest('[data-edit="quarter"]') : null;
+    if (!el) return;
+    const i = +el.dataset.i;
+    const txt = el.textContent.replace(/\s+/g, ' ').trim();
+    if (!txt) { renderY2027(); return; }
+    state.y2027.quarters[i] = txt;
+    save();
+  });
+}
+
+/* ============================================================
+   WHEEL VIEW
+   ============================================================ */
+function radarSvg() {
+  const W = 470, H = 400, cx = 235, cy = 204, R = 132, n = 8;
+  const ang = i => (-90 + i * 45) * Math.PI / 180;
+  const P = (i, v) => { const a = ang(i), r = R * v / 10; return [cx + Math.cos(a) * r, cy + Math.sin(a) * r]; };
+  const pts = arr => arr.map((v, i) => P(i, v).map(x => x.toFixed(1)).join(',')).join(' ');
+  let grid = '';
+  [2, 4, 6, 8, 10].forEach((lv, idx) => {
+    grid += `<polygon points="${pts(Array(n).fill(lv))}" fill="none" stroke="rgba(255,170,120,${idx === 4 ? 0.22 : 0.11})" stroke-width="1"/>`;
+  });
+  for (let i = 0; i < n; i++) {
+    const [x, y] = P(i, 10);
+    grid += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="rgba(255,170,120,.12)" stroke-width="1"/>`;
+  }
+  const cur = state.wheel.map(w => w.cur);
+  let dots = '', labels = '';
+  state.wheel.forEach((w, i) => {
+    const [x, y] = P(i, w.cur);
+    dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.2" fill="#fff6ee" stroke="#ff7a2a" stroke-width="2" style="filter:drop-shadow(0 0 6px rgba(255,110,40,.95))"/>`;
+    const [lx, ly] = P(i, 11.9);
+    const a = ang(i), c = Math.cos(a), s = Math.sin(a);
+    const anchor = Math.abs(c) < 0.2 ? 'middle' : (c > 0 ? 'start' : 'end');
+    const dy = s < -0.9 ? -4 : (s > 0.9 ? 13 : 4);
+    labels += `<text x="${lx.toFixed(1)}" y="${(ly + dy).toFixed(1)}" text-anchor="${anchor}" class="radar-label"><tspan>${esc(w.name)}</tspan><tspan fill="#ffb060" dx="4">${w.cur}</tspan></text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Wheel of life radar chart">
+    <defs>
+      <radialGradient id="radarFill" cx="50%" cy="50%" r="60%">
+        <stop offset="0" stop-color="#ff9a3d" stop-opacity=".58"/><stop offset="1" stop-color="#ff4d12" stop-opacity=".32"/>
+      </radialGradient>
+      <filter id="rBlur" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="7"/></filter>
+    </defs>
+    ${grid}
+    <polygon points="${pts(cur)}" fill="#ff5a1f" opacity=".5" filter="url(#rBlur)"/>
+    <polygon points="${pts(cur)}" fill="url(#radarFill)" stroke="#ff8f3a" stroke-width="2.4" stroke-linejoin="round"/>
+    ${dots}${labels}
+  </svg>`;
+}
+
+function wheelTipHtml() {
+  const top = Math.max(...state.wheel.map(w => w.cur));
+  const cap = n => n.charAt(0) + n.slice(1).toLowerCase();
+  if (top <= 0) return 'Strongest right now: <b>none yet</b>. Pull one slider up and start there.';
+  const list = state.wheel.filter(w => w.cur === top).map(w => `<b>${esc(cap(w.name))}</b>`);
+  const names = list.length > 1 ? list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1] : list[0];
+  return `Strongest right now: ${names} at ${top}/10. Keep it up.`;
+}
+
+function heatData() {
+  const start = addDays(weekStart(TODAY), -25 * 7);
+  const cols = [];
+  let logged = 0;
+  const ids = new Set((state.habits || []).map(h => h.id));
+  for (let w = 0; w < 26; w++) {
+    const col = [];
+    for (let d = 0; d < 7; d++) {
+      const date = addDays(start, w * 7 + d);
+      if (date > TODAY) { col.push({ date, future: true, level: 0 }); continue; }
+      const e = getDay(date);
+      const sc = dayScore(e);
+      let tip = 'No activity';
+      if (sc.logged) {
+        logged++;
+        const parts = [];
+        const hDone = (e.habitsDone || []).filter(id => ids.has(id)).length;
+        if (hDone) parts.push(`${hDone} ${hDone === 1 ? 'habit' : 'habits'}`);
+        if (e.water > 0) parts.push(`${e.water} water`);
+        if (e.sleep > 0) parts.push(`${e.sleep}h sleep`);
+        if (e.move > 0) parts.push(`${e.move} min exercise`);
+        if (e.mood != null) parts.push('mood logged');
+        tip = parts.join(' · ');
+      }
+      col.push({ date, level: sc.level, future: false, logged: sc.logged, tip });
+    }
+    cols.push(col);
+  }
+  return { cols, logged, start };
+}
+
+function heatHtml() {
+  const { cols, logged } = heatData();
+  const CW = 17; // 13px cell + 4px gap
+  let months = '';
+  let lastMonth = -1;
+  cols.forEach((col, c) => {
+    const m = col[0].date.getMonth();
+    if (m !== lastMonth) {
+      const firstOfMonth = col.find(x => x.date.getDate() <= 7);
+      if (firstOfMonth) {
+        months += `<span style="left:${c * CW}px">${MON_TITLE[m]}</span>`;
+        lastMonth = m;
+      }
+    }
+  });
+  const grid = cols.map(col => `<div class="heat-col">${col.map(cell => {
+    if (cell.future) return `<i class="heat-cell is-future" style="visibility:hidden"></i>`;
+    const isT = sameDay(cell.date, TODAY);
+    return `<i class="heat-cell ${isT ? 'is-today' : ''}" data-l="${cell.level}" data-date="${dateKey(cell.date)}" data-tip="${esc(cell.tip || 'No activity')}" data-label="${longDate(cell.date)}"></i>`;
+  }).join('')}</div>`).join('');
+
+  return `
+  <div class="card-head">
+    <span class="chip">${icon('flame')}</span>
+    <span class="card-title">Consistency</span>
+    <span class="head-note"><b>${logged}</b> ${logged === 1 ? 'day' : 'days'} logged · last 26 weeks</span>
+  </div>
+  <div class="heat-scroll">
+    <div class="heat-inner">
+      <div class="heat-months">${months}</div>
+      <div class="heat-grid" id="heatGrid">${grid}</div>
+    </div>
+  </div>
+  <div class="heat-foot">
+    <span>${logged ? 'Every square is a day. Brighter orange means more habits and trackers logged.' : 'No history yet. Log a habit, water, sleep or exercise to fill the squares.'}</span>
+    <span class="heat-scale">Less
+      <i style="background:rgba(255,255,255,.055)"></i>
+      <i style="background:#4b2717"></i>
+      <i style="background:#8b3b1b"></i>
+      <i style="background:#dc571d"></i>
+      <i style="background:linear-gradient(135deg,#ffb04c,#ff5418)"></i>
+    More</span>
+  </div>`;
+}
+
+function renderWheel() {
+  const rows = state.wheel.map((w, i) => `
+    <div class="wheel-row">
+      <span class="wl-name editable" contenteditable="true" data-edit="wheel-name" data-i="${i}" title="Click to rename">${esc(w.name)}</span>
+      <span class="wl-val wl-val--now" data-wname="${i}">${w.cur}</span>
+      <span class="wl-slash">/10</span>
+      <input class="slider" type="range" min="0" max="10" step="1" value="${w.cur}" data-wheel="${i}" aria-label="${esc(w.name)} now" style="--fill:${(w.cur / 10 * 100).toFixed(1)}%">
+    </div>`).join('');
+
+  const curAvg = (sum(state.wheel.map(w => w.cur)) / state.wheel.length).toFixed(1);
+
+  const html = `
+  <div class="page-head">
+    <div>
+      <h2>Wheel of <em>life</em></h2>
+      <p>Rate eight areas from 0 to 10. Pull a slider and watch the shape change.</p>
+    </div>
+  </div>
+
+  <div class="wheel-layout">
+    <div class="wheel-left">
+      <section class="card">
+        <div class="card-head">
+          <span class="chip">${icon('wheel')}</span>
+          <span class="card-title">Your wheel</span>
+          <span class="head-note">now / 10</span>
+        </div>
+        <div class="wheel-dial">${rows}</div>
+        <div class="wheel-tip" id="wheelTip">${wheelTipHtml()}</div>
+      </section>
+    </div>
+
+    <section class="card card--radar">
+      <div class="card-head">
+        <span class="chip">${icon('target')}</span>
+        <span class="card-title">Balance map</span>
+        <span class="head-note">average <b>${curAvg}</b></span>
+      </div>
+      <div class="radar-wrap" id="radarWrap">${radarSvg()}</div>
+      <div class="radar-legend">
+        <span><i style="background:linear-gradient(90deg,#ffb45c,#ff5418)"></i>where you are now</span>
+        <span>Every area is scored out of 10. Click a label to rename it.</span>
+      </div>
+    </section>
+  </div>
+
+  <section class="card card--heat" id="heatCard">${heatHtml()}</section>`;
+
+  $('#view-wheel').innerHTML = html;
+}
+
+function bindWheel() {
+  const view = $('#view-wheel');
+  view.addEventListener('input', e => {
+    const r = e.target.closest('input[data-wheel]');
+    if (!r) return;
+    const i = +r.dataset.wheel;
+    state.wheel[i].cur = +r.value;
+    r.style.setProperty('--fill', (+r.value / 10 * 100).toFixed(1) + '%');
+    const val = view.querySelector(`[data-wname="${i}"]`);
+    if (val) val.textContent = r.value;
+    const rw = $('#radarWrap');
+    if (rw) rw.innerHTML = radarSvg();
+    const tip = $('#wheelTip');
+    if (tip) tip.innerHTML = wheelTipHtml();
+    const note = view.querySelector('.card--radar .head-note b');
+    if (note) note.textContent = (sum(state.wheel.map(w => w.cur)) / state.wheel.length).toFixed(1);
+    save();
+  });
+  view.addEventListener('click', e => {
+    const el = e.target.closest('[data-action="wheel-goal"]');
+    if (!el) return;
+  });
+  view.addEventListener('focusout', e => {
+    const el = e.target.closest ? e.target.closest('[data-edit="wheel-name"]') : null;
+    if (!el) return;
+    const i = +el.dataset.i;
+    const txt = el.textContent.replace(/\s+/g, ' ').trim().slice(0, 14);
+    if (!txt) { renderWheel(); return; }
+    state.wheel[i].name = txt.toUpperCase();
+    save(); renderWheel();
+  });
+  view.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.isContentEditable) { e.preventDefault(); e.target.blur(); }
+  });
+  view.addEventListener('mouseover', e => {
+    const cell = e.target.closest('.heat-cell');
+    if (!cell || !cell.dataset.label) return;
+    const tip = $('#tooltip');
+    tip.innerHTML = `<b>${esc(cell.dataset.label)}</b> · ${esc(cell.dataset.tip || 'No activity')}`;
+    tip.hidden = false;
+  });
+  view.addEventListener('mousemove', e => {
+    if ($('#tooltip').hidden) return;
+    const tip = $('#tooltip');
+    const x = clamp(e.clientX, 110, window.innerWidth - 110);
+    tip.style.left = x + 'px';
+    tip.style.top = (e.clientY - 10) + 'px';
+  });
+  view.addEventListener('mouseout', e => {
+    if (e.target.closest('.heat-cell')) $('#tooltip').hidden = true;
+  });
+}
+
+/* ============================================================
+   STATS VIEW
+   ============================================================ */
+function sleepLineChart(vals) {
+  vals = vals || [];
+  if (!vals.length) return '';
+  const W = 640, H = 232, L = 38, R = 18, T = 22, B = 32;
+  const labels = WEEK_LETTERS;
+  const lo = Math.max(0, Math.floor(Math.min(...vals) - 1));
+  const hiRaw = Math.ceil(Math.max(...vals) + 0.5);
+  const minY = lo, maxY = hiRaw < lo + 1 ? lo + 1 : hiRaw;
+  const last = vals.length - 1;
+  const x = i => L + i * (W - L - R) / Math.max(1, last);
+  const y = v => T + (1 - (v - minY) / (maxY - minY)) * (H - T - B);
+  const avgV = avg(vals);
+  let grid = '';
+  for (let k = 0; k <= 4; k++) {
+    const v = minY + (maxY - minY) * k / 4;
+    const lbl = (Math.round(v * 10) / 10).toString() + 'h';
+    grid += `<line x1="${L}" y1="${y(v).toFixed(1)}" x2="${W - R}" y2="${y(v).toFixed(1)}" stroke="rgba(255,170,120,.10)" stroke-width="1"/>
+      <text x="${L - 8}" y="${(y(v) + 3.5).toFixed(1)}" text-anchor="end" class="axis-label">${lbl}</text>`;
+  }
+  const pts = vals.map((v, i) => [x(i), y(v)]);
+  const line = smoothPath(pts);
+  const area = line + ` L${x(last).toFixed(1)},${H - B} L${x(0).toFixed(1)},${H - B} Z`;
+  const dots = vals.map((v, i) => {
+    const isT = i === DOW_IDX;
+    return `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${isT ? 5.5 : 4}" fill="${isT ? '#ffe2b8' : '#22140f'}" stroke="${isT ? '#ff6a1c' : '#ffb469'}" stroke-width="${isT ? 3 : 2}" style="${isT ? 'filter:drop-shadow(0 0 8px rgba(255,120,45,.9))' : ''}"/>`;
+  }).join('');
+  const xl = labels.map((l, i) => `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" class="axis-label ${i === DOW_IDX ? 'is-today' : ''}">${l}</text>`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sleep this week line chart">
+    <defs>
+      <linearGradient id="sleepArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a34" stop-opacity=".38"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></linearGradient>
+      <linearGradient id="sleepLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffd28a"/><stop offset="1" stop-color="#ff5a1f"/></linearGradient>
+    </defs>
+    ${grid}
+    <line x1="${L}" y1="${y(avgV).toFixed(1)}" x2="${W - R}" y2="${y(avgV).toFixed(1)}" stroke="rgba(255,200,150,.45)" stroke-width="1.2" stroke-dasharray="5 5"/>
+    <text x="${L + 6}" y="${(y(avgV) - 7).toFixed(1)}" text-anchor="start" class="axis-label" fill="#ffb060">avg ${avgV.toFixed(1)}h</text>
+    <path d="${area}" fill="url(#sleepArea)"/>
+    <path d="${line}" fill="none" stroke="url(#sleepLine)" stroke-width="3" stroke-linecap="round" style="filter:drop-shadow(0 0 8px rgba(255,110,40,.45))"/>
+    ${dots}
+    <text x="${x(last).toFixed(1)}" y="${(y(vals[last]) - 13).toFixed(1)}" text-anchor="middle" class="val-label">${vals[last].toFixed(1)}h</text>
+    ${xl}
+  </svg>`;
+}
+
+function barChart(values, opts) {
+  const W = 560, H = 226, L = 34, R = 14, T = 24, B = 30;
+  const goal = opts.goal || 0;
+  const maxV = Math.max(goal * 1.08, ...values, 1);
+  const slot = (W - L - R) / values.length;
+  const bw = Math.min(26, slot * 0.5);
+  const y = v => T + (1 - v / maxV) * (H - T - B);
+  let grid = '';
+  [0.25, 0.5, 0.75, 1].forEach(f => {
+    const gv = maxV * f;
+    grid += `<line x1="${L}" y1="${y(gv).toFixed(1)}" x2="${W - R}" y2="${y(gv).toFixed(1)}" stroke="rgba(255,170,120,.09)" stroke-width="1"/>`;
+  });
+  const bars = values.map((v, i) => {
+    const cx = L + slot * i + slot / 2;
+    const isT = i === DOW_IDX;
+    const top = y(v), base = H - B;
+    const h = Math.max(4, base - top);
+    const fill = isT ? 'url(#barHot)' : 'url(#barCool)';
+    const glow = isT ? 'style="filter:drop-shadow(0 0 9px rgba(255,110,40,.7))"' : '';
+    return `<rect x="${(cx - bw / 2).toFixed(1)}" y="${T}" width="${bw.toFixed(1)}" height="${(base - T).toFixed(1)}" rx="${(bw / 2).toFixed(1)}" fill="rgba(255,255,255,.045)"/>
+      <rect x="${(cx - bw / 2).toFixed(1)}" y="${(base - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="${Math.min(bw / 2, h / 2).toFixed(1)}" fill="${fill}" ${glow}/>
+      <text x="${cx.toFixed(1)}" y="${(base - h - 7).toFixed(1)}" text-anchor="middle" class="axis-label ${isT ? 'is-today' : ''}">${opts.fmt ? opts.fmt(v) : v}</text>
+      <text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" class="axis-label ${isT ? 'is-today' : ''}">${WEEK_LETTERS[i]}</text>`;
+  }).join('');
+  const goalLine = goal ? `<line x1="${L}" y1="${y(goal).toFixed(1)}" x2="${W - R}" y2="${y(goal).toFixed(1)}" stroke="rgba(255,200,150,.5)" stroke-width="1.2" stroke-dasharray="5 5"/>
+    <text x="${W - R}" y="${(y(goal) - 6).toFixed(1)}" text-anchor="end" class="axis-label" fill="#ffb060">goal ${opts.goalLabel || goal}</text>` : '';
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || 'Bar chart')}">
+    <defs>
+      <linearGradient id="barHot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc46b"/><stop offset=".5" stop-color="#ff7a2a"/><stop offset="1" stop-color="#ff4d12"/></linearGradient>
+      <linearGradient id="barCool" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(160,160,178,.72)"/><stop offset="1" stop-color="rgba(92,94,112,.55)"/></linearGradient>
+    </defs>
+    ${grid}${bars}${goalLine}
+  </svg>`;
+}
+
+function donutChart(pct, size = 158, stroke = 17) {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  const off = c * (1 - clamp(pct, 0, 100) / 100);
+  return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="Habits complete today">
+    <defs><linearGradient id="donutGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd58f"/><stop offset=".5" stop-color="#ff8f3a"/><stop offset="1" stop-color="#ff4d12"/></linearGradient></defs>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.075)" stroke-width="${stroke}"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="url(#donutGrad)" stroke-width="${stroke}" stroke-linecap="round"
+      stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}" transform="rotate(-90 ${size / 2} ${size / 2})"
+      style="filter:drop-shadow(0 0 8px rgba(255,110,40,.5));transition:stroke-dashoffset .5s"/>
+    <text x="${size / 2}" y="${size / 2 - 2}" text-anchor="middle" class="donut-num">${pct}%</text>
+    <text x="${size / 2}" y="${size / 2 + 19}" text-anchor="middle" class="donut-sub">TODAY</text>
+  </svg>`;
+}
+
+function renderStats() {
+  const s = state, d = DOW_IDX;
+  const wkDates = weekDates(TODAY);
+  const entries = wkDates.map(dt => getDay(dt));
+  const habitIds = new Set(s.habits.map(h => h.id));
+  const todayE = entries[d] || emptyDay();
+  const doneToday = (todayE.habitsDone || []).filter(id => habitIds.has(id));
+  const sleepVals = entries.filter(e => e && e.sleep > 0).map(e => e.sleep);
+  const moveVals = entries.filter(e => e && e.move > 0).map(e => e.move);
+  const waterVals = entries.filter(e => e && e.water > 0).map(e => e.water);
+  const avgSleep = sleepVals.length ? avg(sleepVals) : 0;
+  const moveTotal = sum(moveVals);
+  const moveAvg = moveVals.length ? Math.round(avg(moveVals)) : 0;
+  const waterAvg = waterVals.length ? avg(waterVals) : 0;
+  const sleepSeries = wkDates.map(dt => { const e = getDay(dt); return e && e.sleep > 0 ? e.sleep : 0; });
+  const moveSeries = wkDates.map(dt => { const e = getDay(dt); return e && e.move > 0 ? e.move : 0; });
+  const waterSeries = wkDates.map(dt => { const e = getDay(dt); return e && e.water > 0 ? e.water : 0; });
+  const habitsDone = doneToday.length;
+  const habitN = s.habits.length || 1;
+  const habitPct = s.habits.length ? Math.round((habitsDone / habitN) * 100) : 0;
+  const weekChecks = entries.reduce((a, e) => a + (e ? (e.habitsDone || []).filter(id => habitIds.has(id)).length : 0), 0);
+  const weekChecksGoal = habitN * 7;
+  const streakMax = Math.max(0, ...s.habits.map(h => habitStreak(h.id)));
+
+  const tiles = `
+  <div class="stat-tiles">
+    <div class="card stat-tile">
+      <div class="st-label"><span class="chip" style="width:22px;height:22px">${icon('moon')}</span>Sleep</div>
+      <div class="st-num">${avgSleep.toFixed(1)}<small>h</small></div>
+      <div class="st-sub">${sleepVals.length ? sleepVals.length + '-night average' : 'No nights logged yet'} · goal <b>${s.sleepGoal}h</b></div>
+    </div>
+    <div class="card stat-tile">
+      <div class="st-label"><span class="chip" style="width:22px;height:22px">${icon('activity')}</span>Exercise</div>
+      <div class="st-num">${moveTotal}<small>min</small></div>
+      <div class="st-sub">this week · ${moveAvg} min a day${moveVals.length ? '' : ' (no entry yet)'}</div>
+    </div>
+    <div class="card stat-tile">
+      <div class="st-label"><span class="chip" style="width:22px;height:22px">${icon('droplet')}</span>Hydration</div>
+      <div class="st-num">${waterAvg.toFixed(1)}<small>glasses</small></div>
+      <div class="st-sub">daily average · goal <b>${s.waterGoal}</b></div>
+    </div>
+    <div class="card stat-tile">
+      <div class="st-label"><span class="chip" style="width:22px;height:22px">${icon('flame')}</span>Best habit streak</div>
+      <div class="st-num">${streakMax}<small>days</small></div>
+      <div class="st-sub">${habitsDone} of ${s.habits.length} habits done today</div>
+    </div>
+  </div>`;
+
+  const legend = s.habits.length ? s.habits.map(h => {
+    const done = doneToday.includes(h.id);
+    return `<li><i style="background:${done ? 'linear-gradient(135deg,#ffb45c,#ff5418)' : 'rgba(255,255,255,.16)'}"></i>${esc(h.name)}<b>${done ? 'Done' : 'Pending'}</b></li>`;
+  }).join('') : `<li class="todo-empty">No habits yet.</li>`;
+
+  const goalRows = [
+    { name: 'Sleep', pct: clamp(Math.round((avgSleep / (s.sleepGoal || 1)) * 100), 0, 100), val: `${avgSleep.toFixed(1)}h of ${s.sleepGoal}h` },
+    { name: 'Exercise', pct: clamp(Math.round((moveAvg / (s.moveGoal || 1)) * 100), 0, 100), val: `${moveAvg} of ${s.moveGoal} min a day` },
+    { name: 'Water', pct: clamp(Math.round((waterAvg / s.waterGoal) * 100), 0, 100), val: `${waterAvg.toFixed(1)} of ${s.waterGoal} glasses` },
+    { name: 'Habits this week', pct: clamp(Math.round((weekChecks / weekChecksGoal) * 100), 0, 100), val: `${weekChecks} of ${weekChecksGoal} check-ins` }
+  ].map(g => `
+    <div class="statbar">
+      <div class="sb-head"><span>${g.name}</span><b>${g.val}</b></div>
+      <div class="progress"><i style="width:${g.pct}%"></i></div>
+    </div>`).join('');
+
+  const projectBars = (state.projects || []).map(p => {
+    const tot = p.items.length, dn = p.items.filter(i => i.done).length;
+    const pct = tot ? clamp(Math.round((dn / tot) * 100), 0, 100) : 0;
+    return `
+    <div class="statbar">
+      <div class="sb-head"><span>${esc(p.title)}</span><b>${dn} of ${tot} · ${pct}%</b></div>
+      <div class="progress"><i style="width:${pct}%"></i></div>
+    </div>`;
+  }).join('');
+
+  const html = `
+  <div class="page-head">
+    <div>
+      <h2>The week in <em>review</em></h2>
+      <p>Sleep, exercise, water and habits — the week at a glance.</p>
+    </div>
+  </div>
+  ${tiles}
+  <div class="stats-grid">
+    <section class="card s-span7">
+      <div class="card-head">
+        <span class="chip">${icon('moon')}</span>
+        <span class="card-title">Sleep trend</span>
+        <span class="head-note">this week · avg <b>${avgSleep.toFixed(1)}h</b></span>
+      </div>
+      <div class="chart-wrap">${sleepLineChart(sleepSeries)}</div>
+      <div class="chart-caption">The dashed line is your average. Today's point glows. Aim for ${s.sleepGoal} hours a night.</div>
+    </section>
+
+    <section class="card s-span5">
+      <div class="card-head">
+        <span class="chip">${icon('target')}</span>
+        <span class="card-title">Habits today</span>
+        <span class="head-note">${habitsDone} of ${s.habits.length} done</span>
+      </div>
+      <div class="donut-wrap">
+        ${donutChart(habitPct)}
+        <ul class="donut-legend">${legend}</ul>
+      </div>
+      <div class="chart-caption">${habitPct === 100 ? 'All habits checked. A perfect day.' : `Tick ${s.habits.length - habitsDone} more to close the ring.`}</div>
+    </section>
+
+    <section class="card s-span6">
+      <div class="card-head">
+        <span class="chip">${icon('activity')}</span>
+        <span class="card-title">Exercise</span>
+        <span class="head-note">minutes per day · total <b>${moveTotal}</b></span>
+      </div>
+      <div class="chart-wrap">${barChart(moveSeries, { goal: s.moveGoal, goalLabel: `${s.moveGoal} min`, label: 'Exercise minutes per day', fmt: v => v >= 60 ? (v / 60).toFixed(1) + 'h' : v + 'm' })}</div>
+      <div class="chart-caption">Orange bars mark today. The dashed line is your daily goal.</div>
+    </section>
+
+    <section class="card s-span6">
+      <div class="card-head">
+        <span class="chip">${icon('droplet')}</span>
+        <span class="card-title">Hydration</span>
+        <span class="head-note">glasses per day · avg <b>${waterAvg.toFixed(1)}</b></span>
+      </div>
+      <div class="chart-wrap">${barChart(waterSeries, { goal: s.waterGoal, goalLabel: `${s.waterGoal} glasses`, label: 'Glasses of water per day' })}</div>
+      <div class="chart-caption">A glass is about 250 ml. Small sips all day beat one big gulp.</div>
+    </section>
+
+    <section class="card s-span12">
+      <div class="card-head">
+        <span class="chip">${icon('chart')}</span>
+        <span class="card-title">Goals progress</span>
+        <span class="head-note">this week vs daily targets</span>
+      </div>
+      <div class="stat-bars">${goalRows}${projectBars}</div>
+    </section>
+  </div>`;
+
+  $('#view-stats').innerHTML = html;
+}
+
+/* ============================================================
+   DOCS / UPLOADS VIEW
+   ============================================================ */
+const LIB_SRC = {
+  pdf: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
+  pdfWorker: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
+  tess: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'
+};
+let uploadState = { busy: '', error: '', review: null };
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const old = document.querySelector(`script[data-src="${src}"]`);
+    if (old) {
+      if (old.dataset.loaded) { resolve(); return; }
+      old.addEventListener('load', () => resolve());
+      old.addEventListener('error', () => reject(new Error('Could not load the reader. Check your internet connection.')));
+      return;
+    }
+    const s = document.createElement('script');
+    s.src = src; s.dataset.src = src;
+    s.onload = () => { s.dataset.loaded = '1'; resolve(); };
+    s.onerror = () => reject(new Error('Could not load the reader. Check your internet connection.'));
+    document.head.appendChild(s);
+  });
+}
+
+async function extractPdf(file) {
+  await loadScript(LIB_SRC.pdf);
+  if (!window.pdfjsLib) throw new Error('The PDF reader did not load.');
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = LIB_SRC.pdfWorker;
+  const buf = await file.arrayBuffer();
+  const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+  let out = '';
+  const max = Math.min(pdf.numPages, 12);
+  for (let p = 1; p <= max; p++) {
+    const page = await pdf.getPage(p);
+    const tc = await page.getTextContent();
+    let lastY = null, line = '';
+    const flush = () => { if (line.trim()) out += line.trim() + '\n'; line = ''; };
+    tc.items.forEach(it => {
+      const y = it.transform ? Math.round(it.transform[5]) : null;
+      if (lastY !== null && y !== null && Math.abs(y - lastY) > 2) { flush(); lastY = null; }
+      line += (it.str || '') + ' ';
+      if (it.str) lastY = y;
+      if (it.hasEOL) { flush(); lastY = null; }
+    });
+    flush();
+  }
+  if (out.replace(/\s+/g, '').length < 20) throw new Error('This PDF has no text layer. Upload a screenshot or photo of the page instead.');
+  return out;
+}
+
+async function ocrImage(file) {
+  await loadScript(LIB_SRC.tess);
+  if (!window.Tesseract) throw new Error('The image reader did not load.');
+  const res = await window.Tesseract.recognize(file, 'eng');
+  return (res && res.data && res.data.text) || '';
+}
+
+function fileKind(file) {
+  const n = (file.name || '').toLowerCase();
+  const t = (file.type || '').toLowerCase();
+  if (t === 'application/pdf' || n.endsWith('.pdf')) return 'pdf';
+  if (t.startsWith('image/') || /\.(png|jpe?g|webp|bmp)$/.test(n)) return 'image';
+  if (t.startsWith('text/') || /\.(txt|md|csv)$/.test(n)) return 'text';
+  return 'other';
+}
+
+const MONTH_KEYS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+function findDate(text) {
+  const t = String(text || '');
+  const mk = name => MONTH_KEYS.indexOf(String(name).slice(0, 3).toLowerCase());
+  const build = (d, mo, y, hasYear) => {
+    if (mo < 0 || d < 1 || d > 31) return null;
+    const dt = new Date(y, mo, d);
+    if (dt.getMonth() !== mo) return null;
+    if (!hasYear && dt < TODAY) dt.setFullYear(y + 1);
+    return dateKey(dt);
+  };
+  const yNow = TODAY.getFullYear();
+  const months = 'january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept|sep|oct|nov|dec';
+  const reDMY = new RegExp('(\\d{1,2})(?:st|nd|rd|th)?\\s+(' + months + ')[a-z]*\\.?,?\\s*(\\d{4})?', 'i');
+  const reMDY = new RegExp('(' + months + ')[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s*(\\d{4})?', 'i');
+  let m = t.match(reDMY);
+  if (m) { const r = build(+m[1], mk(m[2]), m[3] ? +m[3] : yNow, !!m[3]); if (r) return r; }
+  m = t.match(reMDY);
+  if (m) { const r = build(+m[2], mk(m[1]), m[3] ? +m[3] : yNow, !!m[3]); if (r) return r; }
+  m = t.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+  if (m) { let y = +m[3]; if (y < 100) y += 2000; const r = build(+m[1], +m[2] - 1, y, true); if (r) return r; }
+  return null;
+}
+
+function cleanTitleFromFile(name) {
+  const t = String(name || '').replace(/\.[a-z0-9]+$/i, '').replace(/[_\-]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t || /^(img|image|doc|document|scan|photo|whatsapp|screenshot)[\s\d-]*$/i.test(t)) return '';
+  return t.replace(/\b\w/g, c => c.toUpperCase()).slice(0, 60);
+}
+
+function parseDocument(raw, fileName) {
+  const text = String(raw || '').replace(/\r/g, '')
+    .replace(/(\s)(?=(?:unit|chapter|module|part|section|semester|paper|topic|lesson)\s*[-:.)]*\s*(?:[ivxlcdm]+|\d+)\b)/gi, '\n');
+  const lines = text.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const low = (text + ' ' + fileName).toLowerCase();
+  const isEvent = /wedding|shaadi|marriage|invitation|reception|engagement|sangeet|mehendi|haldi|birthday|anniversary|party|ceremony|function/.test(low);
+  const isSyllabus = /syllabus|semester|course|subject|unit\s*[-:]?\s*[ivx\d]|chapter\s*\d|module\s*\d/.test(low);
+  const headRe = /^(unit|chapter|module|part|section|semester|paper|topic|lesson)\s*([ivxlcdm]+|\d+)?\s*[-:.)]*\s*(.*)$/i;
+  const found = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const m = l.match(headRe);
+    if (!m) continue;
+    let rest = (m[3] || '').trim();
+    if (!rest && lines[i + 1] && !headRe.test(lines[i + 1]) && lines[i + 1].length <= 70) rest = lines[i + 1];
+    const base = l.replace(/[\s:\-]+$/, '');
+    const label = (base + (rest && base.indexOf(rest) === -1 ? ': ' + rest : '')).replace(/\s+/g, ' ').trim();
+    if (label.length >= 3) found.push(label.slice(0, 90));
+  }
+  if (found.length < 2) {
+    lines.forEach(l => {
+      const m = l.match(/^(?:\d{1,2}[.)]|[-\u2022*\u25aa\u25cf])\s+(.{3,90})$/);
+      if (m) found.push(m[1].trim());
+    });
+  }
+  let items = found;
+  if (isEvent && items.length < 2) {
+    items = ['RSVP to the invitation', 'Pick the outfit', 'Buy a gift', 'Plan the travel', 'Confirm the date and venue'];
+  } else if (items.length < 2) {
+    const loose = [];
+    lines.forEach(l => { if (l.length >= 4 && l.length <= 70 && !/^(page|http|www)/i.test(l)) loose.push(l); });
+    if (loose.length >= 2) items = loose;
+  }
+  const seen = {};
+  items = items.filter(x => {
+    const k = x.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (!k || seen[k]) return false;
+    seen[k] = 1;
+    return true;
+  }).slice(0, 24);
+  let title = '';
+  if (isEvent) {
+    const line = lines.find(l => /wedding|shaadi|marriage|reception|engagement|birthday|anniversary|invitation/i.test(l) && l.length <= 70);
+    if (line) title = line.replace(/^[^\w]+/, '').slice(0, 60);
+  }
+  if (!title) title = cleanTitleFromFile(fileName);
+  if (!title && lines.length) title = lines[0].slice(0, 60);
+  if (!title) title = isEvent ? 'Event plan' : 'New planner';
+  return { title, kind: isEvent ? 'event' : isSyllabus ? 'syllabus' : 'doc', due: findDate(text), items, snippet: text.replace(/[ \t]+/g, ' ').trim().slice(0, 4000) };
+}
+
+function projectCardHtml(p) {
+  const total = p.items.length;
+  const done = p.items.filter(i => i.done).length;
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  let dueTxt = '';
+  if (p.due) {
+    const days = Math.round((parseKey(p.due) - TODAY) / 86400000);
+    dueTxt = days > 1 ? `${days} days to go` : days === 1 ? 'Tomorrow' : days === 0 ? 'Today' : `${Math.abs(days)} days ago`;
+  }
+  const kindIcon = p.kind === 'event' ? 'calendar' : p.kind === 'syllabus' ? 'book' : 'list';
+  return `<section class="card project-card ${total && done === total ? 'is-complete' : ''}">
+    <div class="proj-head">
+      <span class="chip">${icon(kindIcon)}</span>
+      <div class="proj-titles">
+        <div class="proj-title editable" contenteditable="true" data-edit="project-title" data-id="${p.id}">${esc(p.title)}</div>
+        <div class="proj-sub">${esc(p.source || 'Manual')}${p.due ? ' · ' + esc(dueTxt) : ''}</div>
+      </div>
+      <button class="icon-ghost proj-del" data-action="proj-del" data-id="${p.id}" title="Delete planner" aria-label="Delete planner">${icon('trash')}</button>
+    </div>
+    <div class="proj-body">
+      <div class="proj-ring">
+        ${ringSvg(pct, 96, 8, 'rgba(255,255,255,.08)')}
+        <div class="ring-in"><b>${pct}<em>%</em></b><small>done</small></div>
+      </div>
+      <ul class="proj-items">
+        ${p.items.length ? p.items.map((it, i) => `<li class="${it.done ? 'is-done' : ''}">
+          <button class="todo-check" data-action="proj-toggle" data-id="${p.id}" data-i="${i}" aria-label="Toggle item">${icon('check')}</button>
+          <span class="todo-txt editable" contenteditable="true" data-edit="project-item" data-id="${p.id}" data-i="${i}">${esc(it.text)}</span>
+          <button class="todo-del" data-action="proj-item-del" data-id="${p.id}" data-i="${i}" aria-label="Delete item">${icon('trash')}</button>
+        </li>`).join('') : `<li class="todo-empty">No items yet. Add one below.</li>`}
+      </ul>
+    </div>
+    <div class="proj-add">
+      <input class="field" id="projAdd-${p.id}" type="text" placeholder="Add a topic or task..." autocomplete="off" />
+      <button class="step step--accent" data-action="proj-add" data-id="${p.id}" aria-label="Add item">${icon('plus')}</button>
+    </div>
+    <div class="proj-foot">
+      <span>${done} of ${total} done</span>
+      <button class="pill" data-action="proj-send" data-id="${p.id}" title="Copy open items into The List on Today">${icon('list')} Send open items to The List</button>
+    </div>
+  </section>`;
+}
+
+function renderDocs() {
+  const up = uploadState || {};
+  const rv = up.review;
+  let statusHtml = '';
+  if (up.busy) statusHtml = `<div class="upload-status"><span class="spinner"></span>${esc(up.busy)}</div>`;
+  else if (up.error) statusHtml = `<div class="upload-status is-error">${esc(up.error)}</div>`;
+  let reviewHtml = '';
+  if (rv) {
+    const picked = rv.items.filter(i => i.on).length;
+    const kindLabel = rv.kind === 'event' ? 'Event plan' : rv.kind === 'syllabus' ? 'Study plan' : 'Checklist';
+    reviewHtml = `<section class="card review-card">
+      <div class="card-head">
+        <span class="chip">${icon('sparkle')}</span>
+        <span class="card-title">New planner found</span>
+        <span class="head-note">${kindLabel}</span>
+      </div>
+      <div class="review-row">
+        <span class="review-label">Name</span>
+        <input class="field" id="reviewTitle" type="text" value="${esc(rv.title)}" aria-label="Planner name" />
+      </div>
+      <div class="review-row">
+        <span class="review-label">Date</span>
+        <input class="field review-date" id="reviewDue" type="date" value="${rv.due || ''}" aria-label="Planner date" />
+        <span class="head-note">${rv.due ? 'Date found in the file' : 'Optional'}</span>
+      </div>
+      <div class="review-count-line"><b id="reviewCount">${picked}</b> of ${rv.items.length} ${rv.kind === 'event' ? 'tasks' : 'topics'} selected. Tick the ones you want to track.</div>
+      <ul class="review-list">
+        ${rv.items.map((it, i) => `<li>
+          <label class="review-item ${it.on ? 'is-on' : ''}"><input type="checkbox" data-review-item="${i}" ${it.on ? 'checked' : ''} /><span>${esc(it.text)}</span></label>
+          <button class="icon-ghost" data-action="review-del" data-i="${i}" aria-label="Remove item" title="Remove">${icon('trash')}</button>
+        </li>`).join('')}
+      </ul>
+      <div class="review-add">
+        <input class="field" id="reviewAddInput" type="text" placeholder="Add one more topic or task..." autocomplete="off" />
+        <button class="step step--accent" data-action="review-add" aria-label="Add item">${icon('plus')}</button>
+      </div>
+      <details class="raw-text"><summary>Show the text I read from the file</summary><pre>${esc(rv.rawSnippet || '')}</pre></details>
+      <div class="review-actions">
+        <button class="btn" data-action="review-create">Create planner ${icon('arrow')}</button>
+        <button class="btn btn--ghost" data-action="review-cancel">No, cancel</button>
+      </div>
+    </section>`;
+  }
+  const projects = state.projects || [];
+  const html = `
+  <div class="page-head">
+    <div>
+      <h2>Upload a <em>paper</em></h2>
+      <p>Drop a syllabus, an invitation or any list. It reads the text and asks before it builds a tracker.</p>
+    </div>
+  </div>
+  <section class="card upload-card">
+    <input type="file" id="docFile" accept=".pdf,.txt,.md,.csv,.png,.jpg,.jpeg,.webp,.bmp" hidden />
+    <div class="upload-zone ${up.busy ? 'is-busy' : ''}" id="uploadZone" role="button" tabindex="0" aria-label="Upload a file">
+      <span class="upload-ico">${icon('upload')}</span>
+      <div class="upload-txt">
+        <b>${up.busy ? 'Reading your file...' : 'Drop a file here, or click to choose'}</b>
+        <span>PDF, photo (JPG / PNG) or text file. It stays in your browser.</span>
+      </div>
+    </div>
+    ${statusHtml}
+    ${reviewHtml}
+  </section>
+  <div class="docs-list-wrap">
+    <div class="docs-title">Your uploaded planners ${projects.length ? `<span>${projects.length}</span>` : ''}</div>
+    <div class="projects-grid">
+      ${projects.length ? projects.map(projectCardHtml).join('') : `<div class="card docs-empty">${icon('file')}<p>No uploaded planners yet. Drop a syllabus and I will break it into chapters you can tick off.</p></div>`}
+    </div>
+  </div>`;
+  $('#view-docs').innerHTML = html;
+}
+
+function syncReviewInputs() {
+  const rv = uploadState && uploadState.review;
+  if (!rv) return;
+  const t = $('#reviewTitle'), d = $('#reviewDue');
+  if (t) rv.title = t.value;
+  if (d) rv.due = d.value;
+}
+
+async function handleFile(file) {
+  if (!file) return;
+  const k = fileKind(file);
+  if (k === 'other') { uploadState = { busy: '', error: 'Use a PDF, an image, or a text file.', review: null }; renderDocs(); return; }
+  if (file.size > 25 * 1024 * 1024) { uploadState = { busy: '', error: 'That file is larger than 25 MB. Try a smaller one.', review: null }; renderDocs(); return; }
+  uploadState = { busy: k === 'pdf' ? 'Reading the PDF...' : k === 'image' ? 'Reading the photo... this can take a few seconds.' : 'Reading the file...', error: '', review: null };
+  renderDocs();
+  try {
+    let text = '';
+    if (k === 'text') text = await file.text();
+    else if (k === 'pdf') text = await extractPdf(file);
+    else text = await ocrImage(file);
+    const parsed = parseDocument(text, file.name);
+    if (!parsed.items.length) throw new Error('I could not find readable text in this file.');
+    uploadState = { busy: '', error: '', review: { title: parsed.title, kind: parsed.kind, due: parsed.due, items: parsed.items.map(t => ({ text: t, on: true })), rawSnippet: parsed.snippet, source: file.name } };
+    renderDocs();
+  } catch (err) {
+    uploadState = { busy: '', error: (err && err.message) || 'Could not read that file.', review: null };
+    renderDocs();
+  }
+}
+
+function createProject() {
+  const rv = uploadState && uploadState.review;
+  if (!rv) return;
+  const title = ((($('#reviewTitle') || {}).value || rv.title || 'Untitled').trim()) || 'Untitled';
+  const due = ((($('#reviewDue') || {}).value || rv.due || '').trim()) || null;
+  const items = rv.items.filter(i => i.on && i.text.trim()).map(i => ({ id: uid(), text: i.text.trim(), done: false }));
+  if (!items.length) { toast('Pick at least one item to track.'); return; }
+  const p = { id: uid(), title, kind: rv.kind, due, source: rv.source || '', createdAt: Date.now(), items };
+  state.projects.unshift(p);
+  uploadState = { busy: '', error: '', review: null };
+  save(); renderDocs();
+  toast(`Created <b>${esc(title)}</b> with ${items.length} ${items.length === 1 ? 'item' : 'items'}.`);
+}
+
+function bindDocs() {
+  const view = $('#view-docs');
+  view.addEventListener('click', e => {
+    if (e.target.closest('[contenteditable="true"]')) return;
+    if (e.target.closest('#uploadZone')) { const f = $('#docFile'); if (f) f.click(); return; }
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    const act = el.dataset.action;
+    if (act === 'review-cancel') { uploadState = { busy: '', error: '', review: null }; renderDocs(); return; }
+    if (act === 'review-create') { syncReviewInputs(); createProject(); return; }
+    if (act === 'review-add' || act === 'review-del') {
+      syncReviewInputs();
+      const rv = uploadState && uploadState.review; if (!rv) return;
+      if (act === 'review-add') {
+        const inp = $('#reviewAddInput');
+        const txt = inp ? inp.value.trim() : '';
+        if (!txt) return;
+        rv.items.push({ text: txt, on: true });
+      } else {
+        rv.items.splice(+el.dataset.i, 1);
+      }
+      renderDocs();
+      if (act === 'review-add') { const f = $('#reviewAddInput'); if (f) f.focus(); }
+      return;
+    }
+    const p = (state.projects || []).find(x => x.id === el.dataset.id);
+    if (!p) return;
+    if (act === 'proj-toggle') { const it = p.items[+el.dataset.i]; if (it) { it.done = !it.done; save(); renderDocs(); } return; }
+    if (act === 'proj-item-del') { p.items.splice(+el.dataset.i, 1); save(); renderDocs(); return; }
+    if (act === 'proj-del') {
+      if (!confirm('Delete this planner?')) return;
+      state.projects = state.projects.filter(x => x.id !== p.id);
+      save(); renderDocs(); return;
+    }
+    if (act === 'proj-add') {
+      const inp = document.getElementById('projAdd-' + p.id);
+      const txt = inp ? inp.value.trim() : '';
+      if (!txt) { if (inp) inp.focus(); return; }
+      p.items.push({ id: uid(), text: txt, done: false });
+      save(); renderDocs();
+      const f = document.getElementById('projAdd-' + p.id); if (f) f.focus();
+      return;
+    }
+    if (act === 'proj-send') {
+      const open = p.items.filter(i => !i.done);
+      if (!open.length) { toast('Everything in this planner is done.'); return; }
+      let added = 0;
+      open.forEach(i => {
+        if (!state.todos.some(t => t.text.toLowerCase() === i.text.toLowerCase())) { state.todos.push({ id: uid(), text: i.text, done: false }); added++; }
+      });
+      save();
+      toast(added ? `Added <b>${added}</b> ${added === 1 ? 'item' : 'items'} to The List.` : 'Those items are already on The List.', 'Open list', () => {
+        switchView('today');
+        setTimeout(() => { const c = $('#cardList'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 120);
+      });
+    }
+  });
+  view.addEventListener('change', e => {
+    const f = e.target.closest('#docFile');
+    if (f) { handleFile(f.files && f.files[0]); return; }
+    const cb = e.target.closest('input[data-review-item]');
+    if (cb) {
+      const rv = uploadState && uploadState.review; if (!rv) return;
+      const i = +cb.dataset.reviewItem;
+      if (rv.items[i]) rv.items[i].on = cb.checked;
+      const lab = cb.closest('.review-item'); if (lab) lab.classList.toggle('is-on', cb.checked);
+      const cnt = $('#reviewCount'); if (cnt) cnt.textContent = rv.items.filter(x => x.on).length;
+    }
+  });
+  view.addEventListener('input', e => {
+    if (e.target.id === 'reviewTitle' || e.target.id === 'reviewDue') syncReviewInputs();
+  });
+  view.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.isContentEditable) { e.preventDefault(); e.target.blur(); return; }
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    if (e.target.id === 'uploadZone') { e.preventDefault(); const f = $('#docFile'); if (f) f.click(); }
+    else if (e.target.id === 'reviewAddInput') { e.preventDefault(); const b = view.querySelector('[data-action="review-add"]'); if (b) b.click(); }
+    else if (e.target.id && e.target.id.indexOf('projAdd-') === 0) { e.preventDefault(); const pid = e.target.id.slice(8); const b = view.querySelector(`[data-action="proj-add"][data-id="${pid}"]`); if (b) b.click(); }
+  });
+  view.addEventListener('focusout', e => {
+    const el = e.target.closest ? e.target.closest('[data-edit]') : null;
+    if (!el) return;
+    const p = (state.projects || []).find(x => x.id === el.dataset.id); if (!p) return;
+    const txt = el.textContent.replace(/\s+/g, ' ').trim();
+    let changed = false, rerender = false;
+    if (el.dataset.edit === 'project-title') {
+      if (!txt) rerender = true; else if (p.title !== txt) { p.title = txt; changed = true; }
+    } else if (el.dataset.edit === 'project-item') {
+      const it = p.items[+el.dataset.i];
+      if (it) { if (!txt) { p.items.splice(+el.dataset.i, 1); rerender = true; } else if (it.text !== txt) { it.text = txt; changed = true; } }
+    }
+    if (changed) save();
+    if (rerender) { save(); renderDocs(); }
+  });
+  view.addEventListener('dragover', e => { const z = e.target.closest('#uploadZone'); if (!z) return; e.preventDefault(); z.classList.add('is-over'); });
+  view.addEventListener('dragleave', e => { const z = e.target.closest('#uploadZone'); if (z) z.classList.remove('is-over'); });
+  view.addEventListener('drop', e => {
+    const z = e.target.closest('#uploadZone'); if (!z) return;
+    e.preventDefault(); z.classList.remove('is-over');
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) handleFile(f);
+  });
+  window.addEventListener('dragover', e => { if (!(e.target.closest && e.target.closest('#uploadZone'))) e.preventDefault(); });
+  window.addEventListener('drop', e => { if (!(e.target.closest && e.target.closest('#uploadZone'))) e.preventDefault(); });
+}
+
+/* ============================================================
+   NAVIGATION / SEARCH / CLOCK / INIT
+   ============================================================ */
+function switchView(name) {
+  if (!['today', 'week', 'y2027', 'wheel', 'stats', 'docs'].includes(name)) name = 'today';
+  currentView = name;
+  $$('.tab').forEach(t => t.classList.toggle('is-active', t.dataset.view === name));
+  $$('.view').forEach(v => v.classList.toggle('is-active', v.id === 'view-' + name));
+  if (name === 'today') renderToday();
+  if (name === 'week') renderWeek();
+  if (name === 'y2027') renderY2027();
+  if (name === 'wheel') renderWheel();
+  if (name === 'stats') renderStats();
+  if (name === 'docs') renderDocs();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+let lastTickMin = new Date().getHours() * 60 + new Date().getMinutes();
+function tickClock() {
+  const n = new Date();
+  $('#clockTime').textContent = fmtClock(n);
+  $('#clockDate').textContent = `${DOW_SHORT[n.getDay()]}, ${MON_TITLE[n.getMonth()]} ${n.getDate()}`;
+  const mk = n.getHours() * 60 + n.getMinutes();
+  if (mk !== lastTickMin) {
+    lastTickMin = mk;
+    const ae = document.activeElement;
+    const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable);
+    if (currentView === 'today' && !typing && $('#searchOverlay').hidden && $('#toast').hidden) renderToday();
+  }
+}
+
+function bindSearch() {
+  const overlay = $('#searchOverlay');
+  const input = $('#searchInput');
+  const results = $('#searchResults');
+
+  function close() { overlay.hidden = true; $('#tooltip').hidden = true; }
+  function open() {
+    overlay.hidden = false;
+    input.value = '';
+    renderResults('');
+    setTimeout(() => input.focus(), 30);
+  }
+  function renderResults(q) {
+    q = q.trim().toLowerCase();
+    const items = [];
+    [['today', 'Today'], ['week', 'Week'], ['y2027', '2027'], ['wheel', 'Wheel'], ['stats', 'Stats'], ['docs', 'Docs']].forEach(([v, l]) => {
+      items.push({ label: 'Go to ' + l, tag: 'view', go: () => switchView(v) });
+    });
+    state.todos.forEach(t => items.push({ label: t.text, tag: 'list', go: () => { switchView('today'); setTimeout(() => { const el = $('#cardList'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 80); } }));
+    state.habits.forEach(h => items.push({ label: h.name, tag: 'habit', go: () => switchView('today') }));
+    state.y2027.goals.forEach(g => items.push({ label: g.title, tag: '2027 goal', go: () => switchView('y2027') }));
+    state.journal.forEach(j => items.push({ label: j.text, tag: 'journal', go: () => switchView('today') }));
+    state.wheel.forEach(w => items.push({ label: 'Wheel of life · ' + w.name.toLowerCase(), tag: 'wheel', go: () => switchView('wheel') }));
+
+    let res;
+    if (!q) res = items.filter(i => i.tag === 'view');
+    else res = items.filter(i => i.label.toLowerCase().includes(q)).slice(0, 12);
+
+    results._items = res;
+    if (!res.length) {
+      results.innerHTML = `<div class="sr-empty">Nothing found for “${esc(q)}”.</div>`;
+      return;
+    }
+    results.innerHTML = res.map((i, idx) => `<button type="button" class="sr-item ${idx === 0 ? 'is-sel' : ''}" data-sr="${idx}"><span>${esc(i.label)}</span><span class="sr-tag">${esc(i.tag)}</span></button>`).join('');
+  }
+  function choose(idx) {
+    const item = (results._items || [])[idx];
+    if (!item) return;
+    close();
+    item.go();
+  }
+
+  $('#searchBtn').addEventListener('click', open);
+  overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+  input.addEventListener('input', () => renderResults(input.value));
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Escape') close();
+    if (e.key === 'Enter') { e.preventDefault(); choose(0); }
+  });
+  results.addEventListener('click', e => {
+    const b = e.target.closest('.sr-item');
+    if (b) choose(+b.dataset.sr);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !overlay.hidden) close();
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); open(); }
+  });
+}
+
+function init() {
+  $('#brandMark').innerHTML = icon('sparkle', 2);
+  syncName();
+  $$('[data-ico]').forEach(el => { el.innerHTML = icon(el.dataset.ico); });
+  $('#searchBtn').innerHTML = icon('search');
+  $('#resetBtn').innerHTML = icon('reset');
+
+  $$('.tab').forEach(t => t.addEventListener('click', () => switchView(t.dataset.view)));
+  $('#brandHome').addEventListener('click', e => { e.preventDefault(); switchView('today'); });
+
+  bindToday(); bindWeek(); bindY2027(); bindWheel(); bindSearch(); bindDocs();
+
+  $('#resetBtn').addEventListener('click', () => {
+    if (!confirm('Reset all planner data back to the starting demo?')) return;
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    state = defaultState();
+    weekOffset = 0; weekScroll = null;
+    planFormOpen = false; goalForm = null; waterPrev = null;
+    save(); syncName();
+    renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats();
+    toast('Planner reset to the starting demo.');
+  });
+
+  renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats();
+  tickClock();
+  setInterval(tickClock, 20000);
+
+  // deep-link hash support (#week, #wheel, ...)
+  const h = (location.hash || '').replace('#', '');
+  if (['today', 'week', 'y2027', 'wheel', 'stats', 'docs'].includes(h)) switchView(h);
+}
+
+init();

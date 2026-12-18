@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Riya's Planner</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-glow bg-glow--a"></div>
+  <div class="bg-glow bg-glow--b"></div>
+
+  <header class="topbar">
+    <a class="brand" href="#" id="brandHome">
+      <span class="brand-mark" id="brandMark"></span>
+      <span class="brand-name" id="brandName">RIYA'S <em>PLANNER</em></span>
+    </a>
+
+    <nav class="tabs" id="tabs" aria-label="Planner views">
+      <button class="tab is-active" data-view="today"><span class="tab-ico" data-ico="sun"></span>Today</button>
+      <button class="tab" data-view="week"><span class="tab-ico" data-ico="calendar"></span>Week</button>
+      <button class="tab" data-view="y2027"><span class="tab-ico" data-ico="star"></span>2027</button>
+      <button class="tab" data-view="wheel"><span class="tab-ico" data-ico="wheel"></span>Wheel</button>
+      <button class="tab" data-view="stats"><span class="tab-ico" data-ico="chart"></span>Stats</button>
+      <button class="tab" data-view="docs"><span class="tab-ico" data-ico="upload"></span>Docs</button>
+    </nav>
+
+    <div class="top-right">
+      <div class="clock">
+        <strong id="clockTime">4:46 pm</strong>
+        <span id="clockDate">Fri, Dec 18</span>
+      </div>
+      <button class="icon-btn" id="searchBtn" title="Search" aria-label="Search"></button>
+      <button class="icon-btn" id="resetBtn" title="Reset planner data" aria-label="Reset"></button>
+    </div>
+  </header>
+
+  <main>
+    <section class="view is-active" id="view-today"></section>
+    <section class="view" id="view-week"></section>
+    <section class="view" id="view-y2027"></section>
+    <section class="view" id="view-wheel"></section>
+    <section class="view" id="view-stats"></section>
+    <section class="view" id="view-docs"></section>
+  </main>
+
+  <div class="search-overlay" id="searchOverlay" hidden>
+    <div class="search-box card">
+      <div class="search-row">
+        <span class="search-ico" data-ico="search"></span>
+        <input id="searchInput" type="text" placeholder="Search your planner..." autocomplete="off" />
+        <kbd>esc</kbd>
+      </div>
+      <div class="search-results" id="searchResults"></div>
+    </div>
+  </div>
+
+  <div class="tooltip" id="tooltip" hidden></div>
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

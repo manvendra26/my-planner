@@ -476,6 +476,8 @@ function renderToday(focusSel) {
   const s = state, t = TODAY, d = DOW_IDX;
   const now = new Date();
   const dayPct = Math.round(((now.getHours() * 60 + now.getMinutes()) / 1440) * 100);
+  const daysInMonth = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+  const monthPct = Math.round((t.getDate() / daysInMonth) * 100);
   const planDone = s.plan.filter(p => p.done).length;
   const planPct = s.plan.length ? Math.round((planDone / s.plan.length) * 100) : 0;
   const firstOpen = s.plan.findIndex(p => !p.done);
@@ -605,10 +607,10 @@ function renderToday(focusSel) {
           <div class="ring-in"><b>${dayPct}<em>%</em></b><small>today</small></div>
         </div>
       </div>
-      <div class="hero-foot">
+      <div class="hero-foot" title="${t.getDate()} of ${daysInMonth} days of ${MON_FULL[t.getMonth()]} are done">
         <span class="month">${MON_FULL[t.getMonth()]} ${t.getFullYear()}</span>
-        <div class="progress"><i style="width:${dayPct}%"></i></div>
-        <span class="pct">${dayPct}%</span>
+        <div class="progress"><i style="width:${monthPct}%"></i></div>
+        <span class="pct">${monthPct}%</span>
       </div>
     </section>
 

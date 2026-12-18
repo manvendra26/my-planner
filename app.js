@@ -168,7 +168,44 @@ function defaultEvents() {
   ];
 }
 
+const ALL_CARDS = ['hero', 'brain', 'top3', 'plan', 'water', 'sleep', 'move', 'habits', 'reading', 'checkin', 'list', 'streaks', 'oneline', 'y2027'];
+
+function emptyState() {
+  const s = {
+    name: '',
+    brainDump: '',
+    brainChips: [],
+    top3: [],
+    plan: [],
+    waterGoal: 8,
+    sleepGoal: 8,
+    moveGoal: 30,
+    habits: [],
+    reading: { book: '', author: '', pages: 0, goal: 20, minutesWeek: 0, step: 1 },
+    mood: null,
+    todos: [],
+    streaks: [],
+    journal: [],
+    y2027: { word: '', quarters: ['', '', '', ''], goals: [] },
+    wheel: [
+      { name: 'BODY', cur: 0 }, { name: 'MIND', cur: 0 }, { name: 'WORK', cur: 0 }, { name: 'MONEY', cur: 0 },
+      { name: 'LOVE', cur: 0 }, { name: 'FAMILY', cur: 0 }, { name: 'FUN', cur: 0 }, { name: 'GROWTH', cur: 0 }
+    ],
+    events: [],
+    projects: [],
+    visibleCards: ALL_CARDS.slice(),
+    onboarded: false,
+    days: {}
+  };
+  s.schemaVersion = SCHEMA_VERSION;
+  return migrate(s);
+}
+
 function defaultState() {
+  return emptyState();
+}
+
+function demoState() {
   const d = DOW_IDX;
   const s = {
     name: 'Riya',
@@ -356,12 +393,15 @@ function loadState() {
   const base = defaultState();
   try {
     const raw = localStorage.getItem(KEY);
+    const hadSaved = !!raw;
     if (!raw) return base;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return base;
     const wasVersion = parsed.schemaVersion;
     const saved = migrate(parsed);
     const s = Object.assign({}, base, saved);
+    if (!Array.isArray(s.visibleCards)) s.visibleCards = ALL_CARDS.slice();
+    s.onboarded = (hadSaved && saved.onboarded !== false);
     s.reading = Object.assign({}, base.reading, saved.reading || {});
     s.y2027 = Object.assign({}, base.y2027, saved.y2027 || {});
     if (!Array.isArray(s.y2027.goals)) s.y2027.goals = base.y2027.goals;
@@ -375,7 +415,8 @@ function loadState() {
     if (!Array.isArray(s.plan)) s.plan = base.plan;
     if (!Array.isArray(s.wheel) || s.wheel.length !== 8) s.wheel = base.wheel;
     if (!Array.isArray(s.projects)) s.projects = [];
-    if (wasVersion !== SCHEMA_VERSION) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* storage blocked */ } }
+    if (wasVersion !== SCHEMA_VERSION || !hadSaved) { /* do not auto-save empty onboarding state? save below */ }
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* storage blocked */ }
     return s;
   } catch (e) { return base; }
 }
@@ -595,7 +636,7 @@ function renderToday(focusSel) {
   const html = `
   <div class="bento">
     <!-- HERO -->
-    <section class="card card--hero a-hero">
+    <section class="card card--hero a-hero" data-card="hero">
       <div class="hero-top">
         <div>
           <div class="hero-date"><span class="m">${MON[t.getMonth()]}</span><span class="d">${pad(t.getDate())}</span></div>
@@ -615,7 +656,7 @@ function renderToday(focusSel) {
     </section>
 
     <!-- BRAIN DUMP -->
-    <section class="card card--brain a-brain">
+    <section class="card card--brain a-brain" data-card="brain">
       <div class="card-head">
         <span class="chip">${icon('sparkle')}</span>
         <span class="card-title">Clear your head</span>
@@ -632,7 +673,7 @@ function renderToday(focusSel) {
     </section>
 
     <!-- TOP 3 -->
-    <section class="card card--top3 a-top3">
+    <section class="card card--top3 a-top3" data-card="top3">
       <div class="card-head">
         <span class="chip">${icon('target')}</span>
         <span class="card-title">Top 3</span>
@@ -658,7 +699,7 @@ function renderToday(focusSel) {
     </section>
 
     <!-- TODAY'S PLAN -->
-    <section class="card card--plan a-plan">
+    <section class="card card--plan a-plan" data-card="plan">
       <div class="card-head">
         <span class="chip">${icon('clock')}</span>
         <span class="card-title">Today's plan</span>
@@ -674,7 +715,7 @@ function renderToday(focusSel) {
     </section>
 
     <!-- WATER -->
-    <section class="card card--water a-water">
+    <section class="card card--water a-water" data-card="water">
       <div class="card-head">
         <span class="chip">${icon('droplet')}</span>
         <span class="card-title">Water</span>
@@ -700,7 +741,7 @@ function renderToday(focusSel) {
     </section>
 
     <!-- SLEEP -->
-    <section class="card card--sleep a-sleep">
+    <section class="card card--sleep a-sleep" data-card="sleep">
       <div class="card-head">
         <span class="chip">${icon('moon')}</span>
         <span class="card-title">Sleep</span>
@@ -717,7 +758,7 @@ function renderToday(focusSel) {
     </section>
 
     <!-- EXERCISE -->
-    <section class="card card--move a-move">
+    <section class="card card--move a-move" data-card="move">
       <div class="card-head">
         <span class="chip">${icon('activity')}</span>
         <span class="card-title">Exercise</span>
@@ -739,7 +780,7 @@ function renderToday(focusSel) {
     </section>
 
     <!-- HABITS -->
-    <section class="card a-habits">
+    <section class="card a-habits" data-card="habits">
       <div class="card-head">
         <span class="chip">${icon('flame')}</span>
         <span class="card-title">Habits</span>
@@ -753,7 +794,7 @@ function renderToday(focusSel) {
     </section>
 
     <!-- READING -->
-    <section class="card card--reading a-reading">
+    <section class="card card--reading a-reading" data-card="reading">
       <div class="card-head">
         <span class="chip">${icon('book')}</span>
         <span class="card-title">Reading</span>
@@ -773,7 +814,7 @@ function renderToday(focusSel) {
     </section>
 
     <!-- CHECK-IN -->
-    <section class="card card--checkin a-checkin">
+    <section class="card card--checkin a-checkin" data-card="checkin">
       <div class="card-head">
         <span class="chip">${icon('heart')}</span>
         <span class="card-title">Check-in</span>
@@ -789,7 +830,7 @@ function renderToday(focusSel) {
     </section>
 
     <!-- THE LIST -->
-    <section class="card card--list a-list" id="cardList">
+    <section class="card card--list a-list" id="cardList" data-card="list">
       <div class="card-head">
         <span class="chip">${icon('list')}</span>
         <span class="card-title">The list</span>
@@ -804,7 +845,7 @@ function renderToday(focusSel) {
     </section>
 
     <!-- STREAKS -->
-    <section class="card a-streaks">
+    <section class="card a-streaks" data-card="streaks">
       <div class="card-head">
         <span class="chip">${icon('flame')}</span>
         <span class="card-title">Streaks</span>
@@ -819,7 +860,7 @@ function renderToday(focusSel) {
     </section>
 
     <!-- ONE LINE A DAY -->
-    <section class="card card--oneline a-oneline">
+    <section class="card card--oneline a-oneline" data-card="oneline">
       <div class="card-head">
         <span class="chip">${icon('pen')}</span>
         <span class="card-title">One line a day</span>
@@ -833,7 +874,7 @@ function renderToday(focusSel) {
     </section>
 
     <!-- 2027 MINI -->
-    <section class="card card--y2027 a-y2027">
+    <section class="card card--y2027 a-y2027" data-card="y2027">
       <div class="card-head">
         <span class="chip">${icon('star')}</span>
         <span class="card-title">${dl.year}</span>
@@ -847,6 +888,8 @@ function renderToday(focusSel) {
 
   const view = $('#view-today');
   view.innerHTML = html;
+  const visibleSet = new Set(state.visibleCards || ALL_CARDS);
+  $$('[data-card]').forEach(sec => { sec.hidden = !visibleSet.has(sec.dataset.card); });
   if (focusSel) {
     const el = document.getElementById(focusSel);
     if (el) { el.focus(); try { if (el.setSelectionRange && typeof el.value === 'string' && el.type !== 'time' && el.type !== 'number') el.setSelectionRange(el.value.length, el.value.length); } catch (err) { /* input type has no text cursor */ } }
@@ -2508,6 +2551,63 @@ function bindSearch() {
   });
 }
 
+const CARD_LABELS = {
+  hero: 'Date and month progress', brain: 'Clear your head', top3: 'Top 3', plan: "Today's plan",
+  water: 'Water', sleep: 'Sleep', move: 'Exercise', habits: 'Habits', reading: 'Reading',
+  checkin: 'Check-in', list: 'The list', streaks: 'Streaks', oneline: 'One line a day', y2027: '2027 goals'
+};
+
+function closeOnboarding() {
+  const o = $('#onboardOverlay');
+  if (o) o.hidden = true;
+}
+function finishOnboarding(demo) {
+  const name = ($('#onboardName') ? $('#onboardName').value : '').trim();
+  const checked = $$('#onboardOverlay input[type="checkbox"]:checked').map(i => i.value);
+  const visible = checked.length ? checked : ALL_CARDS.slice();
+  if (demo) state = demoState();
+  if (!state) state = emptyState();
+  state.name = name || (demo ? 'Riya' : (state.name || ''));
+  state.visibleCards = visible;
+  state.onboarded = true;
+  save(); syncName();
+  closeOnboarding();
+  renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats();
+  toast(demo ? 'Demo data loaded.' : 'Planner ready.');
+}
+function showOnboarding() {
+  const overlay = $('#onboardOverlay');
+  if (!overlay) return;
+  const selected = new Set(state.visibleCards || ALL_CARDS);
+  const checks = ALL_CARDS.map(k => `
+    <label class="onboard-card">
+      <input type="checkbox" value="${k}" ${selected.has(k) ? 'checked' : ''} />
+      <span>${esc(CARD_LABELS[k])}</span>
+    </label>`).join('');
+  overlay.innerHTML = `
+    <div class="onboard-box">
+      <h2>Welcome</h2>
+      <p>Set your name and pick the cards you want to see. You can change this later.</p>
+      <label class="onboard-field">Name
+        <input id="onboardName" class="field" type="text" value="${esc(state.name || '')}" placeholder="Your name" />
+      </label>
+      <div class="onboard-cards">${checks}</div>
+      <div class="onboard-actions">
+        <button class="btn" id="onboardDemo" type="button">Load demo data</button>
+        <button class="btn btn--accent" id="onboardStart" type="button">Start empty</button>
+        <button class="btn btn--ghost" id="onboardSkip" type="button">Skip</button>
+      </div>
+    </div>`;
+  overlay.hidden = false;
+  $('#onboardStart').onclick = () => finishOnboarding(false);
+  $('#onboardDemo').onclick = () => finishOnboarding(true);
+  $('#onboardSkip').onclick = () => {
+    state.onboarded = true;
+    if (!Array.isArray(state.visibleCards)) state.visibleCards = ALL_CARDS.slice();
+    save(); syncName(); closeOnboarding();
+  };
+}
+
 function init() {
   $('#brandMark').innerHTML = icon('sparkle', 2);
   syncName();
@@ -2521,17 +2621,19 @@ function init() {
   bindToday(); bindWeek(); bindY2027(); bindWheel(); bindSearch(); bindDocs();
 
   $('#resetBtn').addEventListener('click', () => {
-    if (!confirm('Reset all planner data back to the starting demo?')) return;
+    if (!confirm('Reset all planner data?')) return;
     try { localStorage.removeItem(KEY); } catch (e) {}
     state = defaultState();
     weekOffset = 0; weekScroll = null;
     planFormOpen = false; goalForm = null; waterPrev = null;
     save(); syncName();
     renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats();
-    toast('Planner reset to the starting demo.');
+    if (!state.onboarded) showOnboarding();
+    toast('Planner reset.');
   });
 
   renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats();
+  if (!state.onboarded) showOnboarding();
   tickClock();
   setInterval(tickClock, 20000);
 

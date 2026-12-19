@@ -195,6 +195,8 @@ function emptyState() {
     events: [],
     projects: [],
     visibleCards: ALL_CARDS.slice(),
+    lastBackup: null,
+    backupSnooze: null,
     onboarded: false,
     days: {},
     reviews: {}
@@ -411,6 +413,8 @@ function hydrateState(saved, hadSaved) {
   if (!Array.isArray(s.wheel) || s.wheel.length !== 8) s.wheel = base.wheel;
   if (!Array.isArray(s.projects)) s.projects = [];
   if (!s.reviews || typeof s.reviews !== 'object' || Array.isArray(s.reviews)) s.reviews = {};
+  if (typeof s.lastBackup !== 'string') s.lastBackup = null;
+  if (typeof s.backupSnooze !== 'string') s.backupSnooze = null;
   return s;
 }
 function loadState() {
@@ -442,7 +446,40 @@ function exportState() {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
     toast('Backup downloaded. Keep it somewhere safe.');
-  } catch (e) { toast('Could not export. Your browser blocked the download.'); }
+    return true;
+  } catch (e) { toast('Could not export. Your browser blocked the download.'); return false; }
+}
+function doExport() {
+  if (!exportState()) return;
+  state.lastBackup = dateKey(TODAY);
+  state.backupSnooze = null;
+  save();
+  if (currentView === 'today') renderToday();
+}
+function hasPlannerData() {
+  const s = state;
+  const dayHas = Object.values(s.days || {}).some(d => d && ((d.water || 0) > 0 || (d.sleep || 0) > 0 || (d.move || 0) > 0 || d.mood != null || (Array.isArray(d.habitsDone) && d.habitsDone.length)));
+  return dayHas || ['todos', 'habits', 'plan', 'top3', 'events', 'projects', 'journal', 'streaks'].some(k => Array.isArray(s[k]) && s[k].length > 0);
+}
+function backupBarHtml() {
+  if (!hasPlannerData()) return '';
+  const todayKey = dateKey(TODAY);
+  if (state.backupSnooze && todayKey < state.backupSnooze) return '';
+  let need = !state.lastBackup;
+  if (!need) {
+    const last = parseKey(state.lastBackup);
+    if (isNaN(last.getTime())) need = true;
+    else need = (TODAY - last) / 86400000 >= 7;
+  }
+  if (!need) return '';
+  const msg = state.lastBackup
+    ? `Your last backup was on <b>${esc(longDate(parseKey(state.lastBackup)))}</b>. Back up again to keep your planner safe.`
+    : 'You have no backup yet. Your planner lives only in this browser.';
+  return `<div class="backup-bar">
+    <span>${msg}</span>
+    <button class="btn btn--accent backup-btn" type="button" data-action="backup-now">Back up now</button>
+    <button class="backup-x" type="button" data-action="backup-snooze" title="Remind me in 3 days" aria-label="Remind me in 3 days">Not now</button>
+  </div>`;
 }
 function validateImportState(obj) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, error: 'The file is not a planner backup.' };
@@ -727,6 +764,7 @@ function renderToday(focusSel) {
   </section>` : '';
 
   const html = `
+  ${backupBarHtml()}
   ${focusHtml}
   ${TODAY.getDay() === 0 ? `<div class="wkrev-today">${reviewCardHtml()}</div>` : ''}
   <div class="bento">
@@ -1273,6 +1311,8 @@ function bindToday() {
     if (!el) return;
     const d = DOW_IDX;
     switch (el.dataset.action) {
+      case 'backup-now': doExport(); break;
+      case 'backup-snooze': state.backupSnooze = dateKey(addDays(TODAY, 3)); save(); renderToday(); break;
       case 'water-plus': {
         const today = ensureDay(TODAY);
         const prev = today.water;
@@ -3457,6 +3497,7 @@ function init() {
   syncName();
   $$('[data-ico]').forEach(el => { el.innerHTML = icon(el.dataset.ico); });
   $('#resetBtn').innerHTML = icon('reset');
+  if ($('#exportBtn')) { $('#exportBtn').innerHTML = icon('download'); $('#exportBtn').addEventListener('click', doExport); }
   if ($('#importBtn')) $('#importBtn').innerHTML = icon('upload');
   if ($('#importBtn')) $('#importBtn').addEventListener('click', () => { const f = $('#importFile'); if (!f) return; f.value = ''; f.click(); });
   const impFile = $('#importFile');
@@ -3485,15 +3526,29 @@ function init() {
   }
 
   $('#resetBtn').addEventListener('click', () => {
-    if (!confirm('Reset all planner data?')) return;
+    if (!confirm('Reset all planner data? You can undo this right after.')) return;
+    let snapshot = null;
+    try { snapshot = JSON.stringify(state); } catch (e) {}
     try { localStorage.removeItem(KEY); } catch (e) {}
     state = defaultState();
     weekOffset = 0; weekScroll = null;
     planFormOpen = false; goalForm = null; waterPrev = null; reviewOpenKey = null; eventForm = null; renderEventForm();
     save(); syncName();
-    renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats();
+    renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs();
     if (!state.onboarded) showOnboarding();
-    toast('Planner reset.');
+    const undoReset = () => {
+      if (!snapshot) { toast('Could not undo the reset.'); return; }
+      try {
+        const old = JSON.parse(snapshot);
+        if (!old || typeof old !== 'object') { toast('Could not undo the reset.'); return; }
+        state = hydrateState(migrate(old), true);
+        weekOffset = 0; weekScroll = null;
+        save(); syncName(); closeOnboarding();
+        renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs();
+        toast('Reset undone. Your data is back.');
+      } catch (err) { toast('Could not undo the reset.'); }
+    };
+    toast('Planner reset.', 'Undo', undoReset, 15000);
   });
 
   renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats();

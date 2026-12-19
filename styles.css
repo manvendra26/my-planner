@@ -1059,3 +1059,10 @@ select.field option{background:#1a100c;color:var(--text)}
 .kind-tab:hover{border-color:var(--line-strong);color:var(--text)}
 .kind-tab.is-active{background:linear-gradient(135deg,#ff8a2a,#ff4d12);color:#1b0c05;border-color:transparent}
 .event-box .kind-tabs + p{margin-top:-4px;margin-bottom:14px}
+
+/* ============ Backup reminder ============ */
+.backup-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px;padding:10px 14px;border-radius:14px;background:rgba(255,170,70,.1);border:1px solid rgba(255,165,85,.4);font-size:12px;color:#ffe2c6}
+.backup-bar b{color:#ffd38a;font-weight:600}
+.backup-btn{margin-left:auto;padding:7px 13px;font-size:11.5px}
+.backup-x{border:0;background:transparent;color:var(--muted);font:inherit;font-size:11.5px;cursor:pointer;padding:5px 6px;border-radius:8px}
+.backup-x:hover{color:var(--text);background:rgba(255,140,80,.12)}

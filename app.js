@@ -244,8 +244,8 @@ function emptyState() {
     journal: [],
     y2027: { word: '', quarters: ['', '', '', ''], goals: [] },
     wheel: [
-      { name: 'BODY', cur: 0 }, { name: 'MIND', cur: 0 }, { name: 'WORK', cur: 0 }, { name: 'MONEY', cur: 0 },
-      { name: 'LOVE', cur: 0 }, { name: 'FAMILY', cur: 0 }, { name: 'FUN', cur: 0 }, { name: 'GROWTH', cur: 0 }
+      { id: 'w1', name: 'BODY', cur: 0 }, { id: 'w2', name: 'MIND', cur: 0 }, { id: 'w3', name: 'WORK', cur: 0 }, { id: 'w4', name: 'MONEY', cur: 0 },
+      { id: 'w5', name: 'LOVE', cur: 0 }, { id: 'w6', name: 'FAMILY', cur: 0 }, { id: 'w7', name: 'FUN', cur: 0 }, { id: 'w8', name: 'GROWTH', cur: 0 }
     ],
     events: [],
     projects: [],
@@ -355,7 +355,27 @@ function demoState() {
 }
 
 /* ---------- daily history (schema v2) ---------- */
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
+function ensureWheelIds(wheel) {
+  if (!Array.isArray(wheel)) return;
+  const used = new Set();
+  wheel.forEach((w, i) => {
+    if (!w || typeof w !== 'object') return;
+    let id = typeof w.id === 'string' ? w.id.trim() : '';
+    if (!id || used.has(id)) {
+      let n = i + 1;
+      do { id = 'w' + n; n++; } while (used.has(id));
+      w.id = id;
+    }
+    used.add(id);
+  });
+}
+function wheelAreaIdByName(wheel, name) {
+  const u = normArea(name);
+  if (!u) return '';
+  const hit = (wheel || []).find(w => normArea(w.name) === u);
+  return hit ? hit.id : '';
+}
 function emptyDay() { return { water: 0, sleep: 0, move: 0, read: 0, mood: null, habitsDone: [] }; }
 function getDay(dateOrKey) {
   const key = typeof dateOrKey === 'string' ? dateOrKey : dateKey(dateOrKey);
@@ -461,6 +481,11 @@ function migrate(saved) {
     if (typeof s.remindersOn !== 'boolean') s.remindersOn = false;
     if (!s.notified || typeof s.notified !== 'object' || Array.isArray(s.notified)) s.notified = {};
   }
+  if (prevVer < 7 && Array.isArray(s.wheel)) {
+    ensureWheelIds(s.wheel);
+    const backfill = list => { (Array.isArray(list) ? list : []).forEach(it => { if (it && it.area && !it.areaId) { const id = wheelAreaIdByName(s.wheel, it.area); if (id) it.areaId = id; } }); };
+    backfill(s.habits); backfill(s.todos); backfill(s.events);
+  }
   if (prevVer < 5) {
     const legacyPages = +((s.reading || {}).pages) || 0;
     if (legacyPages > 0) {
@@ -483,6 +508,7 @@ function hydrateState(saved, hadSaved) {
   s.y2027 = Object.assign({}, base.y2027, saved.y2027 || {});
   if (!Array.isArray(s.y2027.goals)) s.y2027.goals = base.y2027.goals;
   if (!Array.isArray(s.y2027.quarters) || s.y2027.quarters.length !== 4) s.y2027.quarters = base.y2027.quarters;
+  if (Array.isArray(s.wheel)) ensureWheelIds(s.wheel);
   if (!Array.isArray(s.events)) s.events = base.events;
   if (!Array.isArray(s.habits)) s.habits = base.habits;
   if (!Array.isArray(s.streaks)) s.streaks = base.streaks;
@@ -785,7 +811,7 @@ function renderToday(focusSel) {
     <li class="habit-row ${doneToday.includes(h.id) ? 'is-done' : ''}" data-action="habit" data-id="${h.id}">
       <span class="habit-check">${icon('check')}</span>
       <span class="habit-name editable" contenteditable="true" data-edit="habit" data-id="${h.id}">${esc(h.name)}</span>
-      ${h.area ? `<span class="area-tag" title="Wheel area">${esc(h.area)}</span>` : ''}
+      ${areaLabel(h) ? `<span class="area-tag" title="Wheel area">${esc(areaLabel(h))}</span>` : ''}
       <span class="habit-week">${wk}</span>
       <span class="habit-streak ${st ? '' : 'zero'}">${st ? st + 'd' : '—'}</span>
       <button class="icon-ghost habit-del" data-action="habit-del" data-id="${h.id}" aria-label="Delete habit" title="Delete habit">${icon('trash')}</button>
@@ -1145,7 +1171,7 @@ function todoTagHtml(t) {
   if (t.deadline && t.dueTime) tags.push(`<span class="todo-badge is-deadline">Due ${fmtHM(t.dueTime)}</span>`);
   if (t.repeat && REPEAT_LABEL[t.repeat]) tags.push(`<span class="todo-badge is-due" title="Repeats">↻ ${REPEAT_LABEL[t.repeat]}</span>`);
   if (t.priority && PRIO_LABEL[t.priority]) tags.push(`<span class="todo-prio-tag prio-${t.priority}">${PRIO_LABEL[t.priority]}</span>`);
-  if (t.area) tags.unshift(`<span class="area-tag" title="Wheel area">${esc(t.area)}</span>`);
+  if (areaLabel(t)) tags.unshift(`<span class="area-tag" title="Wheel area">${esc(areaLabel(t))}</span>`);
   return tags.join('');
 }
 function todoRowHtml(x) {
@@ -1202,11 +1228,11 @@ function addTodo() {
   if (!text) return;
   const due = $('#todoDue') ? $('#todoDue').value : '';
   const prio = $('#todoPriority') ? $('#todoPriority').value : '';
-  const area = $('#todoArea') ? $('#todoArea').value : '';
+  const ar = resolveArea($('#todoArea') ? $('#todoArea').value : '');
   const todo = { id: uid(), text, done: false };
   if (due) todo.dueDate = due;
   if (prio) todo.priority = prio;
-  if (area) todo.area = area;
+  if (ar) { todo.area = ar.name; todo.areaId = ar.id; }
   state.todos.push(todo);
   save(); renderToday('todoInput');
 }
@@ -1224,9 +1250,9 @@ function addHabit() {
   if (!input) return;
   const name = input.value.trim();
   if (!name) { toast('Type a habit first.'); return; }
-  const area = $('#habitArea') ? $('#habitArea').value : '';
+  const ar = resolveArea($('#habitArea') ? $('#habitArea').value : '');
   const habit = { id: uid(), name };
-  if (area) habit.area = area;
+  if (ar) { habit.area = ar.name; habit.areaId = ar.id; }
   state.habits.push(habit);
   save(); renderToday('habitInput');
 }
@@ -1483,6 +1509,7 @@ function bindToday() {
       case 'todo-toggle': {
         const t = state.todos.find(x => x.id === el.dataset.id); if (!t) break;
         t.done = !t.done;
+        if (t.done) t.completedAt = Date.now(); else delete t.completedAt;
         if (t.done && t.repeat && REPEAT_LABEL[t.repeat]) {
           const baseKey = t.dueDate && isDateKeyStr(t.dueDate) ? t.dueDate : dateKey(TODAY);
           let nk = nextRepeatDate(baseKey, t.repeat);
@@ -1491,6 +1518,7 @@ function bindToday() {
             const nt = { id: uid(), text: t.text, done: false, dueDate: nk, repeat: t.repeat };
             if (t.priority) nt.priority = t.priority;
             if (t.area) nt.area = t.area;
+            if (t.areaId) nt.areaId = t.areaId;
             state.todos.push(nt);
           }
         }
@@ -1615,14 +1643,14 @@ function renderWeek(resetScroll) {
       const cls = ev.hot ? 'is-hot' : '';
       const compact = hgt < 44 ? ' short' : '';
       const repNote = ev.repeat && REPEAT_LABEL[ev.repeat] ? ` · repeats ${REPEAT_LABEL[ev.repeat].toLowerCase()}` : '';
-      return `<button class="wev ${cls}${compact}" data-id="${ev.id}" type="button" style="top:${top}px;height:${hgt}px"       title="${esc(ev.title)} · ${fmtTime(ev.start)}${ev.area ? ' · ' + esc(ev.area) : ''}${repNote}">
+      return `<button class="wev ${cls}${compact}" data-id="${ev.id}" type="button" style="top:${top}px;height:${hgt}px"       title="${esc(ev.title)} · ${fmtTime(ev.start)}${areaLabel(ev) ? ' · ' + esc(areaLabel(ev)) : ''}${repNote}">
         <b>${esc(ev.title)}</b><span>${fmtTime(ev.start)}${hgt > 40 && ev.dur >= 1 ? ' – ' + fmtTime(ev.start + ev.dur) : ''}</span>
       </button>`;
     }).join('');
     const deadlines = state.todos.filter(t => t.deadline && !t.done && t.dueDate === dkey && t.dueTime).map(t => {
       const start = clamp(hmDecimal(t.dueTime), H0, H1 - 0.25);
       const top = (start - H0) * HH + 2;
-      return `<button class="wdl" type="button" data-deadline="${t.id}" style="top:${top}px" title="Deadline: ${esc(t.text)} · ${fmtTime(start)}${t.area ? ' · ' + esc(t.area) : ''}">
+      return `<button class="wdl" type="button" data-deadline="${t.id}" style="top:${top}px" title="Deadline: ${esc(t.text)} · ${fmtTime(start)}${areaLabel(t) ? ' · ' + esc(areaLabel(t)) : ''}">
         <i></i><b>${esc(t.text)}</b><span>${fmtTime(start)}</span>
       </button>`;
     }).join('');
@@ -1731,7 +1759,7 @@ function onEventClick(id) {
   const ws = addDays(weekStart(TODAY), weekOffset * 7);
   const day = ev.date ? parseKey(ev.date) : addDays(ws, ev.day);
   eventForm = {
-    mode: 'edit', editId: id, kind: 'event', area: ev.area || '', date: ev.date || dateKey(day),
+    mode: 'edit', editId: id, kind: 'event', area: ev.areaId || ev.area || '', date: ev.date || dateKey(day),
     time: decToTime(ev.start), dur: String(ev.dur || 1), prio: '', repeat: normalizeRepeat(ev.repeat), title: ev.title || '', fromWheel: false
   };
   renderEventForm();
@@ -1742,7 +1770,7 @@ function openEditTodo(id) {
   if (!t) return;
   if (t.deadline) { onDeadlineClick(id); return; }
   eventForm = {
-    mode: 'edit', editId: id, kind: 'task', area: t.area || '', date: t.dueDate || '', time: '',
+    mode: 'edit', editId: id, kind: 'task', area: t.areaId || t.area || '', date: t.dueDate || '', time: '',
     dur: '1', prio: t.priority || '', repeat: normalizeRepeat(t.repeat), title: t.text || '', fromWheel: false
   };
   renderEventForm();
@@ -1761,7 +1789,7 @@ function onDeadlineClick(id) {
   const t = state.todos.find(x => x.id === id);
   if (!t) return;
   eventForm = {
-    mode: 'edit', editId: id, kind: 'deadline', area: t.area || '', date: t.dueDate || dateKey(TODAY),
+    mode: 'edit', editId: id, kind: 'deadline', area: t.areaId || t.area || '', date: t.dueDate || dateKey(TODAY),
     time: t.dueTime || '', dur: '1', prio: t.priority || '', repeat: 'none', title: t.text || '', fromWheel: false
   };
   renderEventForm();
@@ -2182,28 +2210,45 @@ function heatHtml() {
 /* ---------- wheel areas & linked activity ---------- */
 function wheelAreaNames() { return (state.wheel || []).map(w => w.name); }
 function normArea(a) { return String(a || '').trim().toUpperCase(); }
+function resolveArea(val) {
+  const v = String(val || '').trim();
+  if (!v) return null;
+  const list = state.wheel || [];
+  return list.find(w => w.id === v) || list.find(w => normArea(w.name) === normArea(v)) || null;
+}
+function areaLabel(item) {
+  if (!item) return '';
+  const w = item.areaId ? (state.wheel || []).find(x => x.id === item.areaId) : null;
+  return w ? w.name : (item.area || '');
+}
 function areaOptions(selected) {
-  const sel = normArea(selected);
-  return `<option value="">Area</option>` + wheelAreaNames().map(n => `<option value="${esc(n)}"${sel && normArea(n) === sel ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  const cur = resolveArea(selected);
+  return `<option value="">Area</option>` + (state.wheel || []).map(w => `<option value="${esc(w.id)}"${cur && cur.id === w.id ? ' selected' : ''}>${esc(w.name)}</option>`).join('');
 }
 function wheelActivity() {
   const map = {};
-  wheelAreaNames().forEach(n => { map[n] = { habits: 0, tasks: 0, events: 0, total: 0 }; });
-  const keyFor = a => { const u = normArea(a); return u && map[u] ? u : null; };
+  (state.wheel || []).forEach(w => { map[w.id] = { habits: 0, tasks: 0, events: 0, total: 0 }; });
+  const keyFor = item => { const w = item && resolveArea(item.areaId || item.area); return w && map[w.id] ? w.id : null; };
   const days = weekDates(TODAY);
   const weekKeys = new Set(days.map(dateKey));
   const now = new Date();
   const nowH = now.getHours() + now.getMinutes() / 60;
   (state.habits || []).forEach(h => {
-    const k = keyFor(h.area); if (!k) return;
+    const k = keyFor(h); if (!k) return;
     days.forEach(dt => { const e = getDay(dt); if (e && (e.habitsDone || []).includes(h.id)) map[k].habits++; });
   });
   (state.todos || []).forEach(t => {
     if (!t.done) return;
-    const k = keyFor(t.area); if (k) map[k].tasks++;
+    const k = keyFor(t); if (!k) return;
+    let ck = '';
+    if (t.completedAt) {
+      const cd = new Date(+t.completedAt);
+      if (!isNaN(cd.getTime())) ck = dateKey(cd);
+    } else if (t.dueDate && isDateKeyStr(t.dueDate)) ck = t.dueDate;
+    if (ck && weekKeys.has(ck)) map[k].tasks++;
   });
   (state.events || []).forEach(ev => {
-    const k = keyFor(ev.area); if (!k) return;
+    const k = keyFor(ev); if (!k) return;
     if (ev.date) {
       const d = parseKey(ev.date);
       if (weekKeys.has(ev.date) && d.getTime() + ev.start * 3600000 <= now.getTime()) map[k].events++;
@@ -2217,9 +2262,10 @@ function wheelActivity() {
 function areaPretty(n) { const s = String(n || ''); return s.charAt(0) + s.slice(1).toLowerCase(); }
 function openEventForm(area, preset) {
   const p = preset || {};
+  const aw = resolveArea(p.area !== undefined ? p.area : area);
   eventForm = {
     kind: p.kind || 'event',
-    area: p.area !== undefined ? normArea(p.area) : normArea(area),
+    area: aw ? aw.id : '',
     date: p.date || dateKey(TODAY),
     time: p.time || nextPlanTime(),
     dur: p.dur || '1',
@@ -2248,7 +2294,7 @@ function renderEventForm() {
   const f = eventForm;
   const kind = f.kind || 'event';
   const area = f.area || '';
-  const areas = wheelAreaNames();
+  const curArea = resolveArea(area);
   const durs = [['0.5', '30 min'], ['0.75', '45 min'], ['1', '1 hour'], ['1.5', '1.5 hours'], ['2', '2 hours']];
   const prios = [['', 'Normal'], ['high', 'High'], ['med', 'Medium'], ['low', 'Low']];
   const kindBtn = (k, label) => `<button type="button" class="kind-tab${kind === k ? ' is-active' : ''}" data-kind="${k}" role="tab" aria-selected="${kind === k}">${label}</button>`;
@@ -2261,7 +2307,7 @@ function renderEventForm() {
   const mainRow = `
       <div class="event-row">
         <label class="onboard-field">Area
-          <select id="evArea" class="field"><option value="">No area</option>${areas.map(n => `<option value="${esc(n)}"${normArea(n) === area ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
+          <select id="evArea" class="field"><option value="">No area</option>${(state.wheel || []).map(w => `<option value="${esc(w.id)}"${curArea && curArea.id === w.id ? ' selected' : ''}>${esc(w.name)}</option>`).join('')}</select>
         </label>
         <label class="onboard-field">${dateLabel}
           <input id="evDate" class="field" type="date" value="${esc(f.date || '')}" />
@@ -2304,7 +2350,7 @@ function renderEventForm() {
     <div class="onboard-box event-box">
       <h2>${heading}</h2>
       ${tabsHtml}
-      <p>${hint}${area ? ` Area: <b>${esc(areaPretty(area))}</b>.` : ''}</p>
+      <p>${hint}${curArea ? ` Area: <b>${esc(areaPretty(curArea.name))}</b>.` : ''}</p>
       <label class="onboard-field">What?
         <input id="evTitle" class="field" type="text" value="${esc(f.title || '')}" placeholder="${placeholder}" autocomplete="off" />
       </label>
@@ -2355,9 +2401,11 @@ function markDeadlineDoneFromForm() {
   const t = state.todos.find(x => x.id === eventForm.editId);
   if (!t) { eventForm = null; renderEventForm(); return; }
   t.done = true;
+  t.completedAt = Date.now();
   save(); eventForm = null; renderEventForm(); renderWeek(); renderToday(); renderWheel();
   toast(`Deadline done: <b>${esc(t.text)}</b>.`, 'Undo', () => {
     t.done = false;
+    delete t.completedAt;
     save(); renderWeek(); renderToday(); renderWheel();
   });
 }
@@ -2368,7 +2416,9 @@ function createEventFromForm() {
   const kind = f.kind || 'event';
   if (f.mode === 'edit') {
     const title = String(f.title || '').trim();
-    const area = String(f.area || '').trim();
+    const ar = resolveArea(f.area);
+    const area = ar ? ar.name : '';
+    const areaId = ar ? ar.id : '';
     const dateStr = f.date || '';
     const timeStr = f.time || '';
     if (!title) { toast('Give it a name.'); return; }
@@ -2381,6 +2431,7 @@ function createEventFromForm() {
       if (f.prio) t.priority = f.prio; else delete t.priority;
       if (normalizeRepeat(f.repeat) !== 'none') t.repeat = normalizeRepeat(f.repeat); else delete t.repeat;
       if (area) t.area = area; else delete t.area;
+      if (areaId) t.areaId = areaId; else delete t.areaId;
       save(); eventForm = null; renderEventForm(); renderToday(); renderWeek(); renderWheel();
       toast('Task saved.');
       return;
@@ -2397,6 +2448,7 @@ function createEventFromForm() {
       t.dueTime = pad(clamp(parts[0], 0, 23)) + ':' + pad(clamp(parts[1], 0, 59));
       if (f.prio) t.priority = f.prio; else delete t.priority;
       if (area) t.area = area; else delete t.area;
+      if (areaId) t.areaId = areaId; else delete t.areaId;
       delete t.deadlineDone;
       save(); eventForm = null; renderEventForm(); renderWeek(); renderToday(); renderWheel();
       toast(`Deadline saved for ${DOW_SHORT[d.getDay()]} ${d.getDate()} ${MON_TITLE[d.getMonth()]}.`);
@@ -2415,13 +2467,16 @@ function createEventFromForm() {
     ev.start = start;
     ev.dur = Math.min(dur, +(H1 - start).toFixed(2));
     if (area) ev.area = area; else delete ev.area;
+    if (areaId) ev.areaId = areaId; else delete ev.areaId;
     if (normalizeRepeat(f.repeat) !== 'none') ev.repeat = normalizeRepeat(f.repeat); else delete ev.repeat;
     save(); eventForm = null; renderEventForm(); renderWeek(); renderWheel();
     toast(`Event saved: <b>${esc(title)}</b> on ${DOW_SHORT[d.getDay()]} at ${fmtTime(start)}.`);
     return;
   }
   const title = String(f.title || '').trim();
-  const area = String(f.area || '').trim();
+  const ar = resolveArea(f.area);
+  const area = ar ? ar.name : '';
+  const areaId = ar ? ar.id : '';
   const dateStr = f.date || '';
   let timeStr = f.time || '';
   const dur = Number(f.dur || 1) || 1;
@@ -2437,7 +2492,7 @@ function createEventFromForm() {
     const start = clamp(Math.round((hh + mm / 60) * 4) / 4, H0, H1 - 0.25);
     const durFit = Math.min(dur, +(H1 - start).toFixed(2));
     const ev = { id: uid(), day: (d.getDay() + 6) % 7, date: dateKey(d), start, dur: durFit, title, hot: false };
-    if (area) ev.area = area;
+    if (area) { ev.area = area; ev.areaId = areaId; }
     if (normalizeRepeat(f.repeat) !== 'none') ev.repeat = normalizeRepeat(f.repeat);
     state.events.push(ev);
     eventForm = null;
@@ -2452,7 +2507,7 @@ function createEventFromForm() {
   }
   const todo = { id: uid(), text: title, done: false, dueDate: dateStr };
   if (prio) todo.priority = prio;
-  if (area) todo.area = area;
+  if (area) { todo.area = area; todo.areaId = areaId; }
   if (kind === 'task' && normalizeRepeat(f.repeat) !== 'none') todo.repeat = normalizeRepeat(f.repeat);
   if (kind === 'deadline') { todo.deadline = true; todo.dueTime = timeStr; }
   state.todos.push(todo);
@@ -2468,7 +2523,7 @@ function createEventFromForm() {
 function renderWheel() {
   const activity = wheelActivity();
   const rows = state.wheel.map((w, i) => {
-    const act = activity[w.name] || { habits: 0, tasks: 0, events: 0, total: 0 };
+    const act = activity[w.id] || { habits: 0, tasks: 0, events: 0, total: 0 };
     const low = w.cur <= 5 && act.total === 0;
     const parts = [];
     if (act.habits) parts.push(`${act.habits} habit${act.habits === 1 ? '' : 's'}`);
@@ -2486,7 +2541,7 @@ function renderWheel() {
       </div>
       <div class="wheel-act">
         <span class="wl-breakdown">${esc(breakdown)}</span>
-        ${low ? `<button class="btn btn--ghost wl-plan" type="button" data-action="wheel-plan" data-area="${esc(w.name)}">Plan something</button>` : ''}
+        ${low ? `<button class="btn btn--ghost wl-plan" type="button" data-action="wheel-plan" data-area="${esc(w.id)}">Plan something</button>` : ''}
       </div>
     </div>`;
   }).join('');
@@ -3995,12 +4050,12 @@ function generateICS() {
     if (!ev || !ev.title) return;
     const dateStr = ev.date || dateKey(addDays(ws, ev.day || 0));
     if (!isDateKeyStr(dateStr)) return;
-    const desc = [ev.area ? 'Area: ' + areaPretty(ev.area) : '', ev.hot ? 'Important' : ''].filter(Boolean).join(' · ');
+    const desc = [areaLabel(ev) ? 'Area: ' + areaPretty(areaLabel(ev)) : '', ev.hot ? 'Important' : ''].filter(Boolean).join(' · ');
     addEvent('ev-' + ev.id, ev.title, dateStr, decToTime(ev.start || 9), Math.max(15, Math.round((ev.dur || 1) * 60)), desc, ev.repeat);
   });
   (state.todos || []).forEach(t => {
     if (!t || t.done || !t.text || !t.dueDate || !isDateKeyStr(t.dueDate)) return;
-    const desc = [t.deadline ? 'Deadline' : 'Task due', t.area ? 'Area: ' + areaPretty(t.area) : '', t.priority ? 'Priority: ' + t.priority : ''].filter(Boolean).join(' · ');
+    const desc = [t.deadline ? 'Deadline' : 'Task due', areaLabel(t) ? 'Area: ' + areaPretty(areaLabel(t)) : '', t.priority ? 'Priority: ' + t.priority : ''].filter(Boolean).join(' · ');
     if (t.deadline && t.dueTime && /^\d{2}:\d{2}$/.test(t.dueTime)) addEvent('dl-' + t.id, (t.deadline ? 'Deadline: ' : '') + t.text, t.dueDate, t.dueTime, 30, desc);
     else addAllDay((t.deadline ? 'dl-' : 'td-') + t.id, (t.deadline ? 'Deadline: ' : 'Due: ') + t.text, t.dueDate, desc);
   });

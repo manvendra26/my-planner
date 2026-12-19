@@ -178,6 +178,7 @@ const ALL_CARDS = ['hero', 'brain', 'top3', 'plan', 'water', 'sleep', 'move', 'h
 function emptyState() {
   const s = {
     name: '',
+    theme: 'dark',
     brainDump: '',
     brainChips: [],
     top3: [],
@@ -432,6 +433,7 @@ function hydrateState(saved, hadSaved) {
   if (!s.reviews || typeof s.reviews !== 'object' || Array.isArray(s.reviews)) s.reviews = {};
   if (typeof s.lastBackup !== 'string') s.lastBackup = null;
   if (typeof s.backupSnooze !== 'string') s.backupSnooze = null;
+  s.theme = s.theme === 'light' ? 'light' : 'dark';
   return s;
 }
 function loadState() {
@@ -3513,11 +3515,32 @@ function showOnboarding() {
   };
 }
 
+function applyTheme() {
+  const light = state.theme === 'light';
+  document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  const tb = $('#themeBtn');
+  if (tb) {
+    tb.innerHTML = icon(light ? 'moon' : 'sun');
+    const label = light ? 'Switch to dark mode' : 'Switch to light mode';
+    tb.title = label; tb.setAttribute('aria-label', label);
+  }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', light ? '#fff6ec' : '#ff5b1f');
+}
+function toggleTheme() {
+  state.theme = state.theme === 'light' ? 'dark' : 'light';
+  save(); applyTheme();
+  renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs();
+  if (typeof renderSquad === 'function') renderSquad();
+}
+
 function init() {
   $('#brandMark').innerHTML = icon('sparkle', 2);
+  applyTheme();
   syncName();
   $$('[data-ico]').forEach(el => { el.innerHTML = icon(el.dataset.ico); });
   $('#resetBtn').innerHTML = icon('reset');
+  if ($('#themeBtn')) $('#themeBtn').addEventListener('click', toggleTheme);
   if ($('#exportBtn')) { $('#exportBtn').innerHTML = icon('download'); $('#exportBtn').addEventListener('click', doExport); }
   if ($('#importBtn')) $('#importBtn').innerHTML = icon('upload');
   if ($('#importBtn')) $('#importBtn').addEventListener('click', () => { const f = $('#importFile'); if (!f) return; f.value = ''; f.click(); });

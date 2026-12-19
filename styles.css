@@ -874,6 +874,7 @@ select.field option{background:#1a100c;color:var(--text)}
 .streak-ctl{display:flex;align-items:center;gap:6px;margin-top:7px}
 .step--sm{width:22px;height:22px}
 .step--sm svg{width:10px;height:10px}
+.step:disabled,.wstep:disabled,.pill:disabled{opacity:.32;cursor:not-allowed;pointer-events:none}
 .streak-del{margin-left:auto;opacity:.55}
 .streak-del:hover{opacity:1}
 .streak-add{display:flex;gap:7px;margin-top:14px}

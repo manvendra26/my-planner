@@ -692,8 +692,8 @@ function renderToday(focusSel) {
         <div class="progress"><i style="width:${pct}%"></i></div>
         <div class="streak-ctl">
           <button class="streak-log" data-action="streak" data-id="${st.id}" ${logged ? 'disabled' : ''}>${logged ? 'Logged ✓' : 'Log today'}</button>
-          <button class="step step--sm" data-action="streak-minus" data-id="${st.id}" aria-label="One day less">${icon('minus')}</button>
-          <button class="step step--sm" data-action="streak-plus" data-id="${st.id}" aria-label="One day more">${icon('plus')}</button>
+          <button class="step step--sm" data-action="streak-minus" data-id="${st.id}" aria-label="One day less" ${st.days <= 0 ? 'disabled' : ''}>${icon('minus')}</button>
+          <button class="step step--sm" data-action="streak-plus" data-id="${st.id}" aria-label="One day more" ${st.days >= 9999 ? 'disabled' : ''}>${icon('plus')}</button>
           <button class="icon-ghost streak-del" data-action="streak-del" data-id="${st.id}" aria-label="Delete streak" title="Delete streak">${icon('trash')}</button>
         </div>
       </div>
@@ -822,14 +822,14 @@ function renderToday(focusSel) {
           <div class="water-count"><span class="num">${water}</span><span class="of">/${s.waterGoal}</span></div>
           <div class="water-goal-line">
             <span>GOAL</span>
-            <button class="wstep" data-action="water-goal-minus" aria-label="Lower glass goal">${icon('minus')}</button>
+            <button class="wstep" data-action="water-goal-minus" aria-label="Lower glass goal" ${s.waterGoal <= 1 ? 'disabled' : ''}>${icon('minus')}</button>
             <b>${s.waterGoal}</b>
-            <button class="wstep" data-action="water-goal-plus" aria-label="Raise glass goal">${icon('plus')}</button>
+            <button class="wstep" data-action="water-goal-plus" aria-label="Raise glass goal" ${s.waterGoal >= 20 ? 'disabled' : ''}>${icon('plus')}</button>
           </div>
           <div class="water-dots">${waterDots}</div>
           <div class="water-ctl">
-            <button class="step" data-action="water-minus" aria-label="One glass less">${icon('minus')}</button>
-            <button class="step step--accent" data-action="water-plus" aria-label="One glass more">${icon('plus')}</button>
+            <button class="step" data-action="water-minus" aria-label="One glass less" ${water <= 0 ? 'disabled' : ''}>${icon('minus')}</button>
+            <button class="step step--accent" data-action="water-plus" aria-label="One glass more" ${water >= s.waterGoal ? 'disabled' : ''}>${icon('plus')}</button>
           </div>
         </div>
       </div>
@@ -845,8 +845,8 @@ function renderToday(focusSel) {
       <div class="sleep-top">
         <div class="sleep-val"><span class="num">${sleep.toFixed(1)}</span><span class="u">h</span></div>
         <div class="sleep-btns">
-          <button class="step" data-action="sleep-minus" aria-label="Half an hour less">${icon('minus')}</button>
-          <button class="step step--accent" data-action="sleep-plus" aria-label="Half an hour more">${icon('plus')}</button>
+          <button class="step" data-action="sleep-minus" aria-label="Half an hour less" ${sleep <= 0 ? 'disabled' : ''}>${icon('minus')}</button>
+          <button class="step step--accent" data-action="sleep-plus" aria-label="Half an hour more" ${sleep >= 12 ? 'disabled' : ''}>${icon('plus')}</button>
         </div>
       </div>
       <div class="sleep-bars">${sleepBars}</div>
@@ -867,8 +867,8 @@ function renderToday(focusSel) {
         <div class="move-meta">
           <div class="goal">Goal <b style="color:var(--accent-2)">${s.moveGoal} min</b> a day.<br>${move >= s.moveGoal ? 'Goal hit. Nice work.' : `${s.moveGoal - move} min to go.`}</div>
           <div class="move-ctl">
-            <button class="pill" data-action="move-plus" data-n="5">${icon('plus')} 5 min</button>
-            <button class="pill" data-action="move-plus" data-n="1">${icon('plus')} 1</button>
+            <button class="pill" data-action="move-plus" data-n="5" ${move >= 600 ? 'disabled' : ''}>${icon('plus')} 5 min</button>
+            <button class="pill" data-action="move-plus" data-n="1" ${move >= 600 ? 'disabled' : ''}>${icon('plus')} 1</button>
           </div>
         </div>
       </div>
@@ -902,8 +902,8 @@ function renderToday(focusSel) {
       <div class="progress"><i style="width:${readPct}%"></i></div>
       <div class="reading-foot" style="margin-top:12px">
         <div class="reading-ctl">
-          <button class="step" data-action="read-minus" aria-label="One page less">${icon('minus')}</button>
-          <button class="step step--accent" data-action="read-plus" aria-label="One page more">${icon('plus')}</button>
+          <button class="step" data-action="read-minus" aria-label="One page less" ${s.reading.pages <= 0 ? 'disabled' : ''}>${icon('minus')}</button>
+          <button class="step step--accent" data-action="read-plus" aria-label="One page more" ${s.reading.pages >= s.reading.goal ? 'disabled' : ''}>${icon('plus')}</button>
         </div>
         <span class="reading-note">${s.reading.pages >= s.reading.goal ? 'Daily pages done ✓' : `About <b>${Math.max(1, (s.reading.goal - s.reading.pages) * 2)}</b> min left`}</span>
       </div>
@@ -1747,8 +1747,8 @@ function renderY2027() {
         <span>${complete ? '✓ Complete — beautifully done.' : `${pct}% there · ${remainTxt} to go`}</span>
         <span class="goal-ctl">
           <button class="icon-ghost" data-action="goal-edit" data-id="${g.id}" aria-label="Edit goal" title="Edit goal">${icon('pen')}</button>
-          <button class="step" data-action="goal-minus" data-id="${g.id}" aria-label="One step back">${icon('minus')}</button>
-          <button class="step step--accent" data-action="goal-plus" data-id="${g.id}" aria-label="One step forward">${icon('plus')}</button>
+          <button class="step" data-action="goal-minus" data-id="${g.id}" aria-label="One step back" ${g.value <= 0 ? 'disabled' : ''}>${icon('minus')}</button>
+          <button class="step step--accent" data-action="goal-plus" data-id="${g.id}" aria-label="One step forward" ${g.value >= g.goal ? 'disabled' : ''}>${icon('plus')}</button>
           <button class="icon-ghost goal-del" data-action="goal-del" data-id="${g.id}" aria-label="Delete goal" title="Delete goal">${icon('trash')}</button>
         </span>
       </div>

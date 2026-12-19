@@ -3331,7 +3331,8 @@ function tickClock() {
     lastTickMin = mk;
     const ae = document.activeElement;
     const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable);
-    if (currentView === 'today' && !typing && $('#searchOverlay').hidden && $('#toast').hidden) renderToday();
+    const so = $('#searchOverlay');
+    if (currentView === 'today' && !typing && (!so || so.hidden) && $('#toast').hidden) renderToday();
   }
 }
 
@@ -3455,7 +3456,6 @@ function init() {
   $('#brandMark').innerHTML = icon('sparkle', 2);
   syncName();
   $$('[data-ico]').forEach(el => { el.innerHTML = icon(el.dataset.ico); });
-  $('#searchBtn').innerHTML = icon('search');
   $('#resetBtn').innerHTML = icon('reset');
   if ($('#importBtn')) $('#importBtn').innerHTML = icon('upload');
   if ($('#importBtn')) $('#importBtn').addEventListener('click', () => { const f = $('#importFile'); if (!f) return; f.value = ''; f.click(); });
@@ -3475,7 +3475,7 @@ function init() {
   $$('.tab').forEach(t => t.addEventListener('click', () => switchView(t.dataset.view)));
   $('#brandHome').addEventListener('click', e => { e.preventDefault(); switchView('today'); });
 
-  bindToday(); bindWeek(); bindY2027(); bindWheel(); bindSearch(); bindDocs();
+  bindToday(); bindWeek(); bindY2027(); bindWheel(); bindDocs();
   bindReview($('#view-today')); bindReview($('#view-stats'));
 
   const evOverlay = $('#eventOverlay');

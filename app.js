@@ -3457,9 +3457,7 @@ function init() {
   $$('[data-ico]').forEach(el => { el.innerHTML = icon(el.dataset.ico); });
   $('#searchBtn').innerHTML = icon('search');
   $('#resetBtn').innerHTML = icon('reset');
-  if ($('#exportBtn')) $('#exportBtn').innerHTML = icon('download');
   if ($('#importBtn')) $('#importBtn').innerHTML = icon('upload');
-  if ($('#exportBtn')) $('#exportBtn').addEventListener('click', exportState);
   if ($('#importBtn')) $('#importBtn').addEventListener('click', () => { const f = $('#importFile'); if (!f) return; f.value = ''; f.click(); });
   const impFile = $('#importFile');
   if (impFile) impFile.addEventListener('change', e => {

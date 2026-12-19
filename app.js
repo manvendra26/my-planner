@@ -82,6 +82,40 @@ function fmtTime(dec) {
   const hh = h % 12 === 0 ? 12 : h % 12;
   return `${hh}:${pad(m)} ${ap}`;
 }
+const REPEATS = [['none', 'Does not repeat'], ['daily', 'Daily'], ['weekdays', 'Weekdays (Mon–Fri)'], ['weekly', 'Weekly'], ['monthly', 'Monthly']];
+const REPEAT_LABEL = { daily: 'Daily', weekdays: 'Weekdays', weekly: 'Weekly', monthly: 'Monthly' };
+function normalizeRepeat(v) { return ['daily', 'weekdays', 'weekly', 'monthly'].includes(v) ? v : 'none'; }
+function nextRepeatDate(keyStr, repeat) {
+  const d = parseKey(keyStr);
+  if (isNaN(d.getTime())) return null;
+  const rep = normalizeRepeat(repeat);
+  if (rep === 'daily') return dateKey(addDays(d, 1));
+  if (rep === 'weekdays') { let n = addDays(d, 1); while (n.getDay() === 0 || n.getDay() === 6) n = addDays(n, 1); return dateKey(n); }
+  if (rep === 'weekly') return dateKey(addDays(d, 7));
+  if (rep === 'monthly') {
+    const y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
+    const last = new Date(y, m + 1, 0).getDate();
+    return dateKey(new Date(y, m, Math.min(day, last)));
+  }
+  return null;
+}
+function eventOccursOn(ev, date) {
+  if (!ev) return false;
+  const rep = normalizeRepeat(ev.repeat);
+  const dkey = dateKey(date);
+  if (rep !== 'none') {
+    if (!ev.date) return false;
+    const start = parseKey(ev.date);
+    if (isNaN(start.getTime()) || date < start) return false;
+    const diff = Math.round((new Date(date.getFullYear(), date.getMonth(), date.getDate()) - start) / 86400000);
+    if (rep === 'daily') return true;
+    if (rep === 'weekdays') return date.getDay() >= 1 && date.getDay() <= 5;
+    if (rep === 'weekly') return diff % 7 === 0;
+    if (rep === 'monthly') return date.getDate() === start.getDate();
+  }
+  if (ev.date) return ev.date === dkey;
+  return ev.day === ((date.getDay() + 6) % 7);
+}
 function decToTime(dec) {
   let h = Math.floor(dec), m = Math.round((dec - h) * 60);
   if (m === 60) { h += 1; m = 0; }
@@ -1108,6 +1142,7 @@ function todoTagHtml(t) {
     }
   }
   if (t.deadline && t.dueTime) tags.push(`<span class="todo-badge is-deadline">Due ${fmtHM(t.dueTime)}</span>`);
+  if (t.repeat && REPEAT_LABEL[t.repeat]) tags.push(`<span class="todo-badge is-due" title="Repeats">↻ ${REPEAT_LABEL[t.repeat]}</span>`);
   if (t.priority && PRIO_LABEL[t.priority]) tags.push(`<span class="todo-prio-tag prio-${t.priority}">${PRIO_LABEL[t.priority]}</span>`);
   if (t.area) tags.unshift(`<span class="area-tag" title="Wheel area">${esc(t.area)}</span>`);
   return tags.join('');
@@ -1445,7 +1480,20 @@ function bindToday() {
       case 'todo-add': addTodo(); break;
       case 'focus-copy': copyFocusToTop3(); break;
       case 'todo-toggle': {
-        const t = state.todos.find(x => x.id === el.dataset.id); if (!t) break; t.done = !t.done; save(); renderToday(); break;
+        const t = state.todos.find(x => x.id === el.dataset.id); if (!t) break;
+        t.done = !t.done;
+        if (t.done && t.repeat && REPEAT_LABEL[t.repeat]) {
+          const baseKey = t.dueDate && isDateKeyStr(t.dueDate) ? t.dueDate : dateKey(TODAY);
+          let nk = nextRepeatDate(baseKey, t.repeat);
+          for (let i = 0; i < 400 && nk && nk <= dateKey(TODAY); i++) nk = nextRepeatDate(nk, t.repeat);
+          if (nk && !state.todos.some(x => !x.done && x.text === t.text && x.repeat === t.repeat && x.dueDate === nk)) {
+            const nt = { id: uid(), text: t.text, done: false, dueDate: nk, repeat: t.repeat };
+            if (t.priority) nt.priority = t.priority;
+            if (t.area) nt.area = t.area;
+            state.todos.push(nt);
+          }
+        }
+        save(); renderToday(); break;
       }
       case 'todo-del': {
         state.todos = state.todos.filter(x => x.id !== el.dataset.id); save(); renderToday(); break;
@@ -1560,12 +1608,13 @@ function renderWeek(resetScroll) {
 
   const cols = days.map((day, i) => {
     const dkey = dateKey(day);
-    const evs = state.events.filter(ev => (ev.date ? ev.date === dkey : ev.day === i)).sort((a, b) => a.start - b.start).map(ev => {
+    const evs = state.events.filter(ev => eventOccursOn(ev, day)).sort((a, b) => a.start - b.start).map(ev => {
       const top = (ev.start - H0) * HH + 2;
       const hgt = Math.max(26, ev.dur * HH - 4);
       const cls = ev.hot ? 'is-hot' : '';
       const compact = hgt < 44 ? ' short' : '';
-      return `<button class="wev ${cls}${compact}" data-id="${ev.id}" type="button" style="top:${top}px;height:${hgt}px"       title="${esc(ev.title)} · ${fmtTime(ev.start)}${ev.area ? ' · ' + esc(ev.area) : ''}">
+      const repNote = ev.repeat && REPEAT_LABEL[ev.repeat] ? ` · repeats ${REPEAT_LABEL[ev.repeat].toLowerCase()}` : '';
+      return `<button class="wev ${cls}${compact}" data-id="${ev.id}" type="button" style="top:${top}px;height:${hgt}px"       title="${esc(ev.title)} · ${fmtTime(ev.start)}${ev.area ? ' · ' + esc(ev.area) : ''}${repNote}">
         <b>${esc(ev.title)}</b><span>${fmtTime(ev.start)}${hgt > 40 && ev.dur >= 1 ? ' – ' + fmtTime(ev.start + ev.dur) : ''}</span>
       </button>`;
     }).join('');
@@ -1682,7 +1731,7 @@ function onEventClick(id) {
   const day = ev.date ? parseKey(ev.date) : addDays(ws, ev.day);
   eventForm = {
     mode: 'edit', editId: id, kind: 'event', area: ev.area || '', date: ev.date || dateKey(day),
-    time: decToTime(ev.start), dur: String(ev.dur || 1), prio: '', title: ev.title || '', fromWheel: false
+    time: decToTime(ev.start), dur: String(ev.dur || 1), prio: '', repeat: normalizeRepeat(ev.repeat), title: ev.title || '', fromWheel: false
   };
   renderEventForm();
 }
@@ -1693,7 +1742,7 @@ function openEditTodo(id) {
   if (t.deadline) { onDeadlineClick(id); return; }
   eventForm = {
     mode: 'edit', editId: id, kind: 'task', area: t.area || '', date: t.dueDate || '', time: '',
-    dur: '1', prio: t.priority || '', title: t.text || '', fromWheel: false
+    dur: '1', prio: t.priority || '', repeat: normalizeRepeat(t.repeat), title: t.text || '', fromWheel: false
   };
   renderEventForm();
 }
@@ -1712,7 +1761,7 @@ function onDeadlineClick(id) {
   if (!t) return;
   eventForm = {
     mode: 'edit', editId: id, kind: 'deadline', area: t.area || '', date: t.dueDate || dateKey(TODAY),
-    time: t.dueTime || '', dur: '1', prio: t.priority || '', title: t.text || '', fromWheel: false
+    time: t.dueTime || '', dur: '1', prio: t.priority || '', repeat: 'none', title: t.text || '', fromWheel: false
   };
   renderEventForm();
 }
@@ -2174,6 +2223,7 @@ function openEventForm(area, preset) {
     time: p.time || nextPlanTime(),
     dur: p.dur || '1',
     prio: p.prio || '',
+    repeat: normalizeRepeat(p.repeat),
     title: p.title || '',
     fromWheel: !!area && !preset
   };
@@ -2188,6 +2238,7 @@ function captureEventForm() {
   const tm = val('evTime'); if (tm !== undefined) eventForm.time = tm;
   const du = val('evDur'); if (du !== undefined) eventForm.dur = du;
   const pr = val('evPrio'); if (pr !== undefined) eventForm.prio = pr;
+  const rp = val('evRepeat'); if (rp !== undefined) eventForm.repeat = rp;
 }
 function renderEventForm() {
   const overlay = $('#eventOverlay');
@@ -2203,6 +2254,9 @@ function renderEventForm() {
   const hint = kind === 'event' ? 'Shows on your Week calendar.' : kind === 'task' ? 'Adds a task to your Today list.' : 'Shows on your Week at the due time and in your task list.';
   const dateLabel = kind === 'deadline' ? 'Due date' : 'Date';
   const prioSelect = `<select id="evPrio" class="field">${prios.map(([v, l]) => `<option value="${v}"${v === (f.prio || '') ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  const repeatField = `<label class="onboard-field">Repeat
+          <select id="evRepeat" class="field">${REPEATS.map(([v, l]) => `<option value="${v}"${v === normalizeRepeat(f.repeat) ? ' selected' : ''}>${l}</option>`).join('')}</select>
+        </label>`;
   const mainRow = `
       <div class="event-row">
         <label class="onboard-field">Area
@@ -2220,7 +2274,8 @@ function renderEventForm() {
         <label class="onboard-field">Length
           <select id="evDur" class="field">${durs.map(([v, l]) => `<option value="${v}"${String(v) === String(f.dur || '1') ? ' selected' : ''}>${l}</option>`).join('')}</select>
         </label>
-      </div>` : kind === 'deadline' ? `
+      </div>
+      <div class="event-row">${repeatField}<span></span></div>` : kind === 'deadline' ? `
       <div class="event-row">
         <label class="onboard-field">Due time
           <input id="evTime" class="field" type="time" value="${esc(f.time || '')}" />
@@ -2233,6 +2288,7 @@ function renderEventForm() {
         <label class="onboard-field">Priority
           ${prioSelect}
         </label>
+        ${repeatField}
       </div>`;
   const isEdit = f.mode === 'edit';
   const saveLabel = isEdit ? 'Save' : kind === 'task' ? 'Add task' : kind === 'deadline' ? 'Add deadline' : 'Add event';
@@ -2322,6 +2378,7 @@ function createEventFromForm() {
       t.text = title;
       if (dateStr) t.dueDate = dateKey(parseKey(dateStr)); else delete t.dueDate;
       if (f.prio) t.priority = f.prio; else delete t.priority;
+      if (normalizeRepeat(f.repeat) !== 'none') t.repeat = normalizeRepeat(f.repeat); else delete t.repeat;
       if (area) t.area = area; else delete t.area;
       save(); eventForm = null; renderEventForm(); renderToday(); renderWeek(); renderWheel();
       toast('Task saved.');
@@ -2357,6 +2414,7 @@ function createEventFromForm() {
     ev.start = start;
     ev.dur = Math.min(dur, +(H1 - start).toFixed(2));
     if (area) ev.area = area; else delete ev.area;
+    if (normalizeRepeat(f.repeat) !== 'none') ev.repeat = normalizeRepeat(f.repeat); else delete ev.repeat;
     save(); eventForm = null; renderEventForm(); renderWeek(); renderWheel();
     toast(`Event saved: <b>${esc(title)}</b> on ${DOW_SHORT[d.getDay()]} at ${fmtTime(start)}.`);
     return;
@@ -2379,6 +2437,7 @@ function createEventFromForm() {
     const durFit = Math.min(dur, +(H1 - start).toFixed(2));
     const ev = { id: uid(), day: (d.getDay() + 6) % 7, date: dateKey(d), start, dur: durFit, title, hot: false };
     if (area) ev.area = area;
+    if (normalizeRepeat(f.repeat) !== 'none') ev.repeat = normalizeRepeat(f.repeat);
     state.events.push(ev);
     eventForm = null;
     save(); renderEventForm(); renderWeek(); renderWheel();
@@ -2393,6 +2452,7 @@ function createEventFromForm() {
   const todo = { id: uid(), text: title, done: false, dueDate: dateStr };
   if (prio) todo.priority = prio;
   if (area) todo.area = area;
+  if (kind === 'task' && normalizeRepeat(f.repeat) !== 'none') todo.repeat = normalizeRepeat(f.repeat);
   if (kind === 'deadline') { todo.deadline = true; todo.dueTime = timeStr; }
   state.todos.push(todo);
   eventForm = null;
@@ -3764,7 +3824,7 @@ function generateICS() {
   const nowUtc = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Riyas Planner//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
   const ws = weekStart(TODAY);
-  const addEvent = (uidStr, summary, dateStr, startTime, durMin, desc) => {
+  const addEvent = (uidStr, summary, dateStr, startTime, durMin, desc, repeat) => {
     const st = icsDateParts(dateStr, startTime);
     const startD = new Date(+st.y, +st.m - 1, +st.day, +st.hh, +st.mm);
     const endD = new Date(startD.getTime() + durMin * 60000);
@@ -3774,6 +3834,9 @@ function generateICS() {
     lines.push('DTSTAMP:' + nowUtc);
     lines.push('DTSTART:' + dt(startD));
     lines.push('DTEND:' + dt(endD));
+    const rep = normalizeRepeat(repeat);
+    const rrule = rep === 'daily' ? 'FREQ=DAILY' : rep === 'weekdays' ? 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR' : rep === 'weekly' ? 'FREQ=WEEKLY' : rep === 'monthly' ? 'FREQ=MONTHLY' : '';
+    if (rrule) lines.push('RRULE:' + rrule);
     lines.push(icsFold('SUMMARY:' + icsEscText(summary)));
     if (desc) lines.push(icsFold('DESCRIPTION:' + icsEscText(desc)));
     lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT10M', icsFold('DESCRIPTION:' + icsEscText(summary)), 'END:VALARM');
@@ -3797,7 +3860,7 @@ function generateICS() {
     const dateStr = ev.date || dateKey(addDays(ws, ev.day || 0));
     if (!isDateKeyStr(dateStr)) return;
     const desc = [ev.area ? 'Area: ' + areaPretty(ev.area) : '', ev.hot ? 'Important' : ''].filter(Boolean).join(' · ');
-    addEvent('ev-' + ev.id, ev.title, dateStr, decToTime(ev.start || 9), Math.max(15, Math.round((ev.dur || 1) * 60)), desc);
+    addEvent('ev-' + ev.id, ev.title, dateStr, decToTime(ev.start || 9), Math.max(15, Math.round((ev.dur || 1) * 60)), desc, ev.repeat);
   });
   (state.todos || []).forEach(t => {
     if (!t || t.done || !t.text || !t.dueDate || !isDateKeyStr(t.dueDate)) return;
@@ -3846,10 +3909,16 @@ function reminderItems() {
   const ws = weekStart(TODAY);
   (state.events || []).forEach(ev => {
     if (!ev || !ev.title) return;
-    const dateStr = ev.date || dateKey(addDays(ws, ev.day || 0));
-    if (!isDateKeyStr(dateStr)) return;
+    const dates = normalizeRepeat(ev.repeat) !== 'none'
+      ? [addDays(TODAY, -1), TODAY]
+      : [ev.date ? parseKey(ev.date) : addDays(ws, ev.day || 0)];
     const timeStr = decToTime(ev.start || 9);
-    items.push({ key: `ev:${ev.id}:${dateStr}:${timeStr}`, date: dateStr, time: timeStr, title: ev.title, kind: 'Event', go: 'week' });
+    dates.forEach(dt => {
+      if (!eventOccursOn(ev, dt)) return;
+      const dateStr = dateKey(dt);
+      if (!isDateKeyStr(dateStr)) return;
+      items.push({ key: `ev:${ev.id}:${dateStr}:${timeStr}`, date: dateStr, time: timeStr, title: ev.title, kind: 'Event', go: 'week' });
+    });
   });
   (state.todos || []).forEach(t => {
     if (!t || t.done || !t.text || !t.dueDate || !isDateKeyStr(t.dueDate)) return;

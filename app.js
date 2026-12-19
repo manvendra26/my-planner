@@ -596,12 +596,7 @@ function renderToday(focusSel) {
 
   const waterDots = Array.from({ length: s.waterGoal }, (_, i) => `<i class="${i < water ? 'on' : ''}"></i>`).join('');
 
-  const todosHtml = s.todos.length ? s.todos.map(x => `
-    <li class="todo-row ${x.done ? 'is-done' : ''}">
-      <button class="todo-check" data-action="todo-toggle" data-id="${x.id}" aria-label="Toggle todo">${icon('check')}</button>
-      <span class="todo-txt editable" contenteditable="true" data-edit="todo" data-id="${x.id}">${esc(x.text)}</span>
-      <button class="todo-del" data-action="todo-del" data-id="${x.id}" aria-label="Delete todo">${icon('trash')}</button>
-    </li>`).join('') : `<li class="todo-empty">Nothing on the list. Add one small thing below.</li>`;
+  const todosHtml = s.todos.length ? s.todos.map(x => todoRowHtml(x)).join('') : `<li class="todo-empty">Nothing on the list. Add one small thing below.</li>`;
 
   const streaksHtml = s.streaks.length ? s.streaks.map(st => {
     const logged = st.lastLogged === dateKey(t);
@@ -635,7 +630,21 @@ function renderToday(focusSel) {
       </span></li>`;
   }).join('') || `<li class="todo-empty">No goals yet.</li>`;
 
+  const focusTasks = focusNowTasks();
+  const focusHtml = focusTasks.length ? `
+  <section class="focus-strip" aria-label="Focus now">
+    <div class="focus-lead">
+      <span class="chip">${icon('target')}</span>
+      <div class="fl-text"><b>Focus now</b><span>${focusTasks.length} task${focusTasks.length === 1 ? '' : 's'} to handle first</span></div>
+    </div>
+    <ul class="focus-list">
+      ${focusTasks.map(t => `<li class="focus-task"><span class="focus-txt">${esc(t.text)}</span>${focusReasonTags(t)}</li>`).join('')}
+    </ul>
+    <button class="btn btn--accent focus-copy" type="button" data-action="focus-copy">Copy to Top 3</button>
+  </section>` : '';
+
   const html = `
+  ${focusHtml}
   ${TODAY.getDay() === 0 ? `<div class="wkrev-today">${reviewCardHtml()}</div>` : ''}
   <div class="bento">
     <!-- HERO -->
@@ -842,6 +851,13 @@ function renderToday(focusSel) {
       <ul class="todo-list">${todosHtml}</ul>
       <div class="todo-add">
         <input id="todoInput" class="field" type="text" placeholder="Add a thing within the next 5 minutes..." autocomplete="off" />
+        <input id="todoDue" class="field todo-date" type="date" aria-label="Due date" title="Due date (optional)" />
+        <select id="todoPriority" class="field todo-prio" aria-label="Priority" title="Priority (optional)">
+          <option value="">Priority</option>
+          <option value="high">High</option>
+          <option value="med">Med</option>
+          <option value="low">Low</option>
+        </select>
         <button class="step step--accent" data-action="todo-add" aria-label="Add todo">${icon('plus')}</button>
       </div>
       <div class="todo-foot"><span>Small things, out of your head.</span><b>${openTodos} open</b></div>
@@ -900,12 +916,79 @@ function renderToday(focusSel) {
 }
 
 /* ---------- today actions ---------- */
+const PRIO_LABEL = { high: 'High', med: 'Med', low: 'Low' };
+function todoTagHtml(t) {
+  if (!t || t.done) return '';
+  const tags = [];
+  const todayKey = dateKey(TODAY);
+  if (t.dueDate) {
+    if (t.dueDate < todayKey) tags.push('<span class="todo-badge is-overdue">Overdue</span>');
+    else if (t.dueDate === todayKey) tags.push('<span class="todo-badge is-today">Due today</span>');
+    else {
+      const dt = parseKey(t.dueDate);
+      tags.push(`<span class="todo-badge is-due">${DOW_SHORT[dt.getDay()]} ${dt.getDate()} ${MON_TITLE[dt.getMonth()]}</span>`);
+    }
+  }
+  if (t.priority && PRIO_LABEL[t.priority]) tags.push(`<span class="todo-prio-tag prio-${t.priority}">${PRIO_LABEL[t.priority]}</span>`);
+  return tags.join('');
+}
+function todoRowHtml(x) {
+  return `
+    <li class="todo-row ${x.done ? 'is-done' : ''}">
+      <button class="todo-check" data-action="todo-toggle" data-id="${x.id}" aria-label="Toggle todo">${icon('check')}</button>
+      <span class="todo-txt editable" contenteditable="true" data-edit="todo" data-id="${x.id}">${esc(x.text)}</span>
+      <span class="todo-tags">${todoTagHtml(x)}</span>
+      <button class="todo-del" data-action="todo-del" data-id="${x.id}" aria-label="Delete todo">${icon('trash')}</button>
+    </li>`;
+}
+function todoUrgency(t) {
+  if (!t || t.done) return -1;
+  const todayKey = dateKey(TODAY);
+  if (t.dueDate && t.dueDate < todayKey) return 0;
+  if (t.dueDate && t.dueDate === todayKey) return 1;
+  if (t.priority === 'high') return 2;
+  return -1;
+}
+function focusNowTasks() {
+  return state.todos
+    .map((t, idx) => ({ t, idx, rank: todoUrgency(t) }))
+    .filter(x => x.rank >= 0)
+    .sort((a, b) => a.rank - b.rank || String(a.t.dueDate || '9999').localeCompare(String(b.t.dueDate || '9999')) || a.idx - b.idx)
+    .slice(0, 3)
+    .map(x => x.t);
+}
+function focusReasonTags(t) {
+  const tags = [];
+  const todayKey = dateKey(TODAY);
+  if (t.dueDate && t.dueDate < todayKey) tags.push('<span class="todo-badge is-overdue">Overdue</span>');
+  else if (t.dueDate && t.dueDate === todayKey) tags.push('<span class="todo-badge is-today">Due today</span>');
+  if (t.priority === 'high') tags.push('<span class="todo-prio-tag prio-high">High</span>');
+  return tags.join('');
+}
+function copyFocusToTop3() {
+  const tasks = focusNowTasks();
+  if (!tasks.length) { toast('No urgent tasks to copy.'); return; }
+  const texts = tasks.map(t => t.text);
+  if (state.top3.length) {
+    const same = state.top3.length === texts.length && state.top3.every((x, i) => x.text === texts[i]);
+    if (same) { toast('These tasks are already in Top 3.'); return; }
+    if (!confirm('Replace your current Top 3 with these tasks?')) return;
+  }
+  state.top3 = texts.map(text => ({ text, done: false }));
+  save(); renderToday();
+  toast(`Copied <b>${texts.length}</b> task${texts.length === 1 ? '' : 's'} into Top 3.`);
+}
 function addTodo() {
   const input = $('#todoInput');
   if (!input) return;
   const text = input.value.trim();
   if (!text) return;
-  state.todos.push({ id: uid(), text, done: false });
+  const due = $('#todoDue') ? $('#todoDue').value : '';
+  const prio = $('#todoPriority') ? $('#todoPriority').value : '';
+  const todo = { id: uid(), text, done: false };
+  if (due) todo.dueDate = due;
+  if (prio) todo.priority = prio;
+  state.todos.push(todo);
   save(); renderToday('todoInput');
 }
 function addTop3() {
@@ -946,22 +1029,102 @@ function addStreak() {
   state.streaks.push({ id: uid(), name, days: 0, goal, lastLogged: null });
   save(); renderToday('streakName');
 }
+const DAY_WORD_RE = /(?:\bon\s+)?\b(today|tomorrow|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs(?:day)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b/i;
+const TIME_12_RE = /(?:\b(?:at|on|@)\s+)?\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i;
+const TIME_24_RE = /(?:\b(?:at|on|@)\s+)?\b(\d{1,2}):(\d{2})\b/;
+function matchDayWord(text) {
+  const m = String(text).match(DAY_WORD_RE);
+  if (!m) return null;
+  const w = m[1].toLowerCase();
+  let d;
+  if (w === 'today') d = TODAY;
+  else if (w === 'tomorrow') d = addDays(TODAY, 1);
+  else {
+    const idx = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].indexOf(w.slice(0, 3));
+    if (idx < 0) return null;
+    d = addDays(TODAY, (idx - DOW_IDX + 7) % 7);
+  }
+  return { date: d, text: m[0] };
+}
+function matchTime(text) {
+  const m = String(text).match(TIME_12_RE);
+  if (m) {
+    let h = +m[1]; const mi = +(m[2] || 0);
+    const ap = m[3].toLowerCase();
+    if (ap === 'pm' && h < 12) h += 12;
+    if (ap === 'am' && h === 12) h = 0;
+    if (h > 23 || mi > 59) return null;
+    return { start: h + mi / 60, text: m[0] };
+  }
+  const m2 = String(text).match(TIME_24_RE);
+  if (m2) {
+    let h = +m2[1]; const mi = +m2[2];
+    if (h > 23 || mi > 59) return null;
+    if (h <= 6) h += 12;
+    return { start: h + mi / 60, text: m2[0] };
+  }
+  return null;
+}
+function cleanBrainTitle(str) {
+  return String(str).replace(/\s+/g, ' ').replace(/^[\s,;:\-–—.!]+|[\s,;:\-–—.!]+$/g, '').trim();
+}
+function parseBrainLine(line) {
+  const raw = String(line || '').trim();
+  if (!raw) return null;
+  const high = /^!\s*/.test(raw);
+  const body = raw.replace(/^!\s*/, '').trim();
+  if (!body) return null;
+  const day = matchDayWord(body);
+  const time = matchTime(body);
+  let titleSrc = body;
+  if (day) titleSrc = titleSrc.replace(day.text, ' ');
+  if (time) titleSrc = titleSrc.replace(time.text, ' ');
+  const title = cleanBrainTitle(titleSrc) || cleanBrainTitle(body);
+  if (time) {
+    const date = day ? day.date : TODAY;
+    const start = clamp(Math.round(clamp(time.start, H0, H1 - 0.5) * 4) / 4, H0, H1 - 0.25);
+    const dur = Math.min(1, +(H1 - start).toFixed(2));
+    return { kind: 'event', title, date, start, dur, hot: high };
+  }
+  if (day) return { kind: 'todo', text: title, dueDate: dateKey(day.date), priority: high ? 'high' : null };
+  return { kind: 'todo', text: title, priority: high ? 'high' : null };
+}
 function sortBrain() {
   const lines = (state.brainDump || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   if (!lines.length) { toast('Write a thought first, then press Sort it.'); return; }
-  let added = 0;
-  lines.forEach(t => {
-    if (!state.todos.some(x => x.text.toLowerCase() === t.toLowerCase())) {
-      state.todos.push({ id: uid(), text: t, done: false });
-      added++;
+  const prev = { todos: JSON.stringify(state.todos), events: JSON.stringify(state.events), brainDump: state.brainDump };
+  const seen = new Set(state.todos.map(x => String(x.text || '').toLowerCase()));
+  let nTodos = 0, nEvents = 0;
+  lines.forEach(line => {
+    const p = parseBrainLine(line);
+    if (!p) return;
+    if (p.kind === 'event') {
+      state.events.push({ id: uid(), day: (p.date.getDay() + 6) % 7, date: dateKey(p.date), start: p.start, dur: p.dur, title: p.title, hot: p.hot });
+      nEvents++;
+    } else {
+      const key = String(p.text || '').toLowerCase();
+      if (seen.has(key)) return;
+      const todo = { id: uid(), text: p.text, done: false };
+      if (p.dueDate) todo.dueDate = p.dueDate;
+      if (p.priority) todo.priority = p.priority;
+      state.todos.push(todo);
+      seen.add(key);
+      nTodos++;
     }
   });
+  if (!nTodos && !nEvents) { toast('Nothing new to add. Try a clearer line.'); return; }
   state.brainDump = '';
-  save(); renderToday();
-  toast(`Sorted <b>${added}</b> ${added === 1 ? 'thought' : 'thoughts'} into The List.`, 'Open list', () => {
-    const el = $('#cardList');
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  });
+  save(); renderToday(); renderWeek();
+  const bits = [];
+  if (nTodos) bits.push(`<b>${nTodos}</b> task${nTodos === 1 ? '' : 's'}`);
+  if (nEvents) bits.push(`<b>${nEvents}</b> week event${nEvents === 1 ? '' : 's'}`);
+  toast(`Created ${bits.join(' and ')}.`, 'Undo', () => {
+    state.todos = JSON.parse(prev.todos);
+    state.events = JSON.parse(prev.events);
+    state.brainDump = prev.brainDump;
+    save(); renderToday(); renderWeek();
+    toast('Sort undone.');
+  }, 6500);
 }
 function saveOneline() {
   const input = $('#onelineInput');
@@ -1086,6 +1249,7 @@ function bindToday() {
       case 'brain-sort': sortBrain(); break;
       case 'brain-mic': startVoice(); break;
       case 'todo-add': addTodo(); break;
+      case 'focus-copy': copyFocusToTop3(); break;
       case 'todo-toggle': {
         const t = state.todos.find(x => x.id === el.dataset.id); if (!t) break; t.done = !t.done; save(); renderToday(); break;
       }
@@ -1193,7 +1357,7 @@ function renderWeek(resetScroll) {
   }
 
   const cols = days.map((day, i) => {
-    const evs = state.events.filter(ev => ev.day === i).sort((a, b) => a.start - b.start).map(ev => {
+    const evs = state.events.filter(ev => (ev.date ? ev.date === dateKey(day) : ev.day === i)).sort((a, b) => a.start - b.start).map(ev => {
       const top = (ev.start - H0) * HH + 2;
       const hgt = Math.max(26, ev.dur * HH - 4);
       const cls = ev.hot ? 'is-hot' : '';
@@ -1303,14 +1467,22 @@ function onEventClick(id) {
   const ev = state.events.find(e => e.id === id);
   if (!ev) return;
   const ws = addDays(weekStart(TODAY), weekOffset * 7);
-  const day = addDays(ws, ev.day);
+  const day = ev.date ? parseKey(ev.date) : addDays(ws, ev.day);
   toast(`<b>${esc(ev.title)}</b> · ${DOW_SHORT[day.getDay()]} ${fmtTime(ev.start)}`, 'Move +1 day', () => {
-    const oldDay = ev.day;
-    ev.day = (ev.day + 1) % 7;
+    const oldDay = ev.day, oldDate = ev.date;
+    if (ev.date) {
+      const nd = addDays(parseKey(ev.date), 1);
+      ev.date = dateKey(nd);
+      ev.day = (nd.getDay() + 6) % 7;
+    } else {
+      ev.day = (ev.day + 1) % 7;
+    }
     save(); renderWeek();
-    const nd = addDays(ws, ev.day);
+    const nd = ev.date ? parseKey(ev.date) : addDays(ws, ev.day);
     toast(`Moved to ${DOW_SHORT[nd.getDay()]}, ${fmtTime(ev.start)}`, 'Undo', () => {
-      ev.day = oldDay; save(); renderWeek();
+      ev.day = oldDay;
+      if (oldDate === undefined) delete ev.date; else ev.date = oldDate;
+      save(); renderWeek();
     });
   });
 }
@@ -1378,13 +1550,16 @@ function bindWeek() {
     setTimeout(() => { justDragged = false; }, 60);
     const ev = d.ev;
     if (d.targetDay === ev.day && d.targetStart === ev.start) return;
-    const old = { day: ev.day, start: ev.start };
-    ev.day = d.targetDay; ev.start = d.targetStart;
-    save(); renderWeek();
+    const old = { day: ev.day, start: ev.start, date: ev.date };
     const ws = addDays(weekStart(TODAY), weekOffset * 7);
-    const nd = addDays(ws, ev.day);
+    ev.day = d.targetDay; ev.start = d.targetStart;
+    if (ev.date) ev.date = dateKey(addDays(ws, d.targetDay));
+    save(); renderWeek();
+    const nd = ev.date ? parseKey(ev.date) : addDays(ws, ev.day);
     toast(`Moved <b>${esc(ev.title)}</b> to ${DOW_SHORT[nd.getDay()]} ${fmtTime(ev.start)}`, 'Undo', () => {
-      ev.day = old.day; ev.start = old.start; save(); renderWeek();
+      ev.day = old.day; ev.start = old.start;
+      if (old.date === undefined) delete ev.date; else ev.date = old.date;
+      save(); renderWeek();
     });
   }
   window.addEventListener('pointerup', endDrag);

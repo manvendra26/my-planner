@@ -696,6 +696,33 @@ input[type=range].slider::-moz-range-thumb{
 .statbar .sb-head{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:5px}
 .statbar .sb-head b{color:var(--text);font-weight:600}
 
+/* ============ Todo dates, priority & Focus now ============ */
+.todo-tags{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+.todo-tags:empty{display:none}
+.todo-badge{font-size:9px;font-weight:700;letter-spacing:.03em;padding:2px 6px;border-radius:999px;white-space:nowrap}
+.todo-badge.is-overdue{color:#ffd7c4;background:rgba(255,70,40,.22);border:1px solid rgba(255,110,70,.5)}
+.todo-badge.is-today{color:#ffdca8;background:rgba(255,150,60,.18);border:1px solid rgba(255,160,80,.45)}
+.todo-badge.is-due{color:var(--muted);background:rgba(255,255,255,.06);border:1px solid var(--line)}
+.todo-prio-tag{font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 5px;border-radius:6px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.todo-prio-tag.prio-high{color:#ffcaa8;border-color:rgba(255,120,70,.55);background:rgba(255,80,40,.16)}
+.todo-prio-tag.prio-med{color:#ffd9a8}
+.todo-prio-tag.prio-low{color:var(--dim)}
+.todo-add{flex-wrap:wrap}
+.todo-add #todoInput{flex:1 1 130px;min-width:0}
+.todo-add .todo-date{flex:0 0 116px;padding:6px 7px;font-size:11px;color-scheme:dark}
+.todo-add .todo-prio{flex:0 0 80px;padding:6px 6px;font-size:11px;color-scheme:dark}
+select.field option{background:#1a100c;color:var(--text)}
+.focus-strip{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:15px;padding:12px 15px;border-radius:18px;border:1px solid rgba(255,140,80,.32);background:linear-gradient(120deg,rgba(255,110,40,.14),rgba(26,16,12,.66));box-shadow:var(--shadow);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.focus-lead{display:flex;align-items:center;gap:9px;flex:0 0 auto}
+.focus-lead .fl-text b{display:block;font-family:var(--display);font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:#f4e6dc}
+.focus-lead .fl-text span{display:block;font-size:10px;color:var(--dim);margin-top:1px}
+.focus-list{list-style:none;margin:0;padding:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;min-width:0}
+.focus-task{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;background:rgba(18,11,9,.5);border:1px solid var(--line);font-size:11.5px;color:var(--text);min-width:0}
+.focus-txt{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.focus-task .todo-badge,.focus-task .todo-prio-tag{font-size:8.5px;padding:1px 5px}
+.focus-copy{flex:0 0 auto}
+@media (max-width:760px){.focus-strip{align-items:flex-start}}
+
 /* ============ Weekly review ============ */
 .wkrev-today{margin-bottom:15px}
 .wkrev-card{margin-bottom:15px}

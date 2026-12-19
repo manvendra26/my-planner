@@ -41,6 +41,7 @@ const ICONS = {
   chevL: '<path d="M15 5l-7 7 7 7"/>',
   chevR: '<path d="M9 5l7 7-7 7"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 002 2h12a2 2 0 002-2v-3"/>',
+  download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/>',
   file: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/>'
 };
 function icon(name, stroke = 1.9) {
@@ -391,6 +392,27 @@ function migrate(saved) {
   return s;
 }
 
+function hydrateState(saved, hadSaved) {
+  const base = defaultState();
+  const s = Object.assign({}, base, saved);
+  if (!Array.isArray(s.visibleCards)) s.visibleCards = ALL_CARDS.slice();
+  s.onboarded = (hadSaved && saved.onboarded !== false);
+  s.reading = Object.assign({}, base.reading, saved.reading || {});
+  s.y2027 = Object.assign({}, base.y2027, saved.y2027 || {});
+  if (!Array.isArray(s.y2027.goals)) s.y2027.goals = base.y2027.goals;
+  if (!Array.isArray(s.y2027.quarters) || s.y2027.quarters.length !== 4) s.y2027.quarters = base.y2027.quarters;
+  if (!Array.isArray(s.events)) s.events = base.events;
+  if (!Array.isArray(s.habits)) s.habits = base.habits;
+  if (!Array.isArray(s.streaks)) s.streaks = base.streaks;
+  if (!Array.isArray(s.todos)) s.todos = base.todos;
+  if (!Array.isArray(s.journal)) s.journal = base.journal;
+  if (!Array.isArray(s.top3)) s.top3 = base.top3;
+  if (!Array.isArray(s.plan)) s.plan = base.plan;
+  if (!Array.isArray(s.wheel) || s.wheel.length !== 8) s.wheel = base.wheel;
+  if (!Array.isArray(s.projects)) s.projects = [];
+  if (!s.reviews || typeof s.reviews !== 'object' || Array.isArray(s.reviews)) s.reviews = {};
+  return s;
+}
 function loadState() {
   const base = defaultState();
   try {
@@ -399,28 +421,87 @@ function loadState() {
     if (!raw) return base;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return base;
-    const wasVersion = parsed.schemaVersion;
     const saved = migrate(parsed);
-    const s = Object.assign({}, base, saved);
-    if (!Array.isArray(s.visibleCards)) s.visibleCards = ALL_CARDS.slice();
-    s.onboarded = (hadSaved && saved.onboarded !== false);
-    s.reading = Object.assign({}, base.reading, saved.reading || {});
-    s.y2027 = Object.assign({}, base.y2027, saved.y2027 || {});
-    if (!Array.isArray(s.y2027.goals)) s.y2027.goals = base.y2027.goals;
-    if (!Array.isArray(s.y2027.quarters) || s.y2027.quarters.length !== 4) s.y2027.quarters = base.y2027.quarters;
-    if (!Array.isArray(s.events)) s.events = base.events;
-    if (!Array.isArray(s.habits)) s.habits = base.habits;
-    if (!Array.isArray(s.streaks)) s.streaks = base.streaks;
-    if (!Array.isArray(s.todos)) s.todos = base.todos;
-    if (!Array.isArray(s.journal)) s.journal = base.journal;
-    if (!Array.isArray(s.top3)) s.top3 = base.top3;
-    if (!Array.isArray(s.plan)) s.plan = base.plan;
-    if (!Array.isArray(s.wheel) || s.wheel.length !== 8) s.wheel = base.wheel;
-    if (!Array.isArray(s.projects)) s.projects = [];
-    if (wasVersion !== SCHEMA_VERSION || !hadSaved) { /* do not auto-save empty onboarding state? save below */ }
+    const s = hydrateState(saved, hadSaved);
     try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* storage blocked */ }
     return s;
   } catch (e) { return base; }
+}
+
+/* ---------- backup: export / import ---------- */
+function exportState() {
+  const data = Object.assign({}, state, { schemaVersion: SCHEMA_VERSION, exportedAt: new Date().toISOString() });
+  try {
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `planner-backup-${dateKey(TODAY)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    toast('Backup downloaded. Keep it somewhere safe.');
+  } catch (e) { toast('Could not export. Your browser blocked the download.'); }
+}
+function validateImportState(obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, error: 'The file is not a planner backup.' };
+  const known = ['name', 'days', 'todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'wheel', 'y2027', 'reading', 'reviews', 'visibleCards', 'brainDump', 'brainChips', 'waterGoal', 'sleepGoal', 'moveGoal', 'projects', 'waterWeek', 'sleepWeek', 'moveWeek'];
+  if (!known.some(k => k in obj)) return { ok: false, error: 'No planner fields found in this file.' };
+  if ('schemaVersion' in obj && (typeof obj.schemaVersion !== 'number' || !isFinite(obj.schemaVersion) || obj.schemaVersion < 1)) return { ok: false, error: 'schemaVersion is not valid.' };
+  for (const k of ['todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'projects', 'brainChips']) {
+    if (k in obj && !Array.isArray(obj[k])) return { ok: false, error: `"${k}" must be a list.` };
+  }
+  if ('days' in obj && (!obj.days || typeof obj.days !== 'object' || Array.isArray(obj.days))) return { ok: false, error: '"days" must be an object keyed by date.' };
+  if ('wheel' in obj && (!Array.isArray(obj.wheel) || obj.wheel.length !== 8 || obj.wheel.some(w => !w || typeof w !== 'object'))) return { ok: false, error: '"wheel" must have 8 areas.' };
+  if ('y2027' in obj && (!obj.y2027 || typeof obj.y2027 !== 'object' || Array.isArray(obj.y2027))) return { ok: false, error: '"y2027" has the wrong shape.' };
+  if ('reading' in obj && (!obj.reading || typeof obj.reading !== 'object' || Array.isArray(obj.reading))) return { ok: false, error: '"reading" has the wrong shape.' };
+  if ('reviews' in obj && (!obj.reviews || typeof obj.reviews !== 'object' || Array.isArray(obj.reviews))) return { ok: false, error: '"reviews" has the wrong shape.' };
+  if ('visibleCards' in obj && !Array.isArray(obj.visibleCards)) return { ok: false, error: '"visibleCards" must be a list.' };
+  if ('name' in obj && typeof obj.name !== 'string') return { ok: false, error: '"name" must be text.' };
+  return { ok: true };
+}
+function closeImportOverlay() {
+  const o = $('#importOverlay');
+  if (o) { o.hidden = true; o.innerHTML = ''; }
+}
+function showImportConfirm(parsed, fileName) {
+  const overlay = $('#importOverlay');
+  if (!overlay) return;
+  const n = v => Array.isArray(v) ? v.length : 0;
+  const dayN = parsed.days && typeof parsed.days === 'object' ? Object.keys(parsed.days).length : 0;
+  const version = typeof parsed.schemaVersion === 'number' ? parsed.schemaVersion : 'old (no version)';
+  overlay.innerHTML = `
+    <div class="onboard-box event-box">
+      <h2>Import this backup?</h2>
+      <p><b>${esc(fileName || 'backup.json')}</b> has the name <b>${esc(parsed.name || '—')}</b>, ${n(parsed.todos)} tasks, ${n(parsed.habits)} habits and ${dayN} logged days. Schema: ${esc(String(version))}.</p>
+      <p class="import-warn">This replaces all planner data in this browser. Export first if you want to keep your current data.</p>
+      <div class="onboard-actions">
+        <button class="btn btn--ghost" type="button" id="importCancel">Cancel</button>
+        <button class="btn btn--accent" type="button" id="importConfirm">Import and replace</button>
+      </div>
+    </div>`;
+  overlay.hidden = false;
+  $('#importCancel').onclick = closeImportOverlay;
+  $('#importConfirm').onclick = () => { closeImportOverlay(); applyImportedState(parsed); };
+}
+function applyImportedState(parsed) {
+  const migrated = migrate(parsed);
+  const s = hydrateState(migrated, true);
+  s.onboarded = true;
+  state = s;
+  weekOffset = 0; weekScroll = null; planFormOpen = false; waterPrev = null; goalForm = null; eventForm = null; reviewOpenKey = null;
+  renderEventForm();
+  save(); syncName(); closeOnboarding(); closeImportOverlay();
+  renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs();
+  toast('Backup imported.');
+}
+function handleImportText(text, fileName) {
+  let parsed;
+  try { parsed = JSON.parse(text); } catch (e) { toast('That file is not valid JSON.'); return; }
+  const check = validateImportState(parsed);
+  if (!check.ok) { toast('Import failed: ' + esc(check.error)); return; }
+  showImportConfirm(parsed, fileName);
 }
 
 let state = loadState();
@@ -3145,6 +3226,22 @@ function init() {
   $$('[data-ico]').forEach(el => { el.innerHTML = icon(el.dataset.ico); });
   $('#searchBtn').innerHTML = icon('search');
   $('#resetBtn').innerHTML = icon('reset');
+  if ($('#exportBtn')) $('#exportBtn').innerHTML = icon('download');
+  if ($('#importBtn')) $('#importBtn').innerHTML = icon('upload');
+  if ($('#exportBtn')) $('#exportBtn').addEventListener('click', exportState);
+  if ($('#importBtn')) $('#importBtn').addEventListener('click', () => { const f = $('#importFile'); if (!f) return; f.value = ''; f.click(); });
+  const impFile = $('#importFile');
+  if (impFile) impFile.addEventListener('change', e => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => handleImportText(String(reader.result || ''), file.name);
+    reader.onerror = () => toast('Could not read that file.');
+    reader.readAsText(file);
+  });
+  const impOverlay = $('#importOverlay');
+  if (impOverlay) impOverlay.addEventListener('click', e => { if (e.target === impOverlay) closeImportOverlay(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && impOverlay && !impOverlay.hidden) closeImportOverlay(); });
 
   $$('.tab').forEach(t => t.addEventListener('click', () => switchView(t.dataset.view)));
   $('#brandHome').addEventListener('click', e => { e.preventDefault(); switchView('today'); });

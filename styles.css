@@ -1342,3 +1342,7 @@ html[data-theme="light"] .ev-del-btn:hover{color:#8a1f0c}
 .todo-edit svg{width:12px;height:12px}
 .todo-clear{border:0;background:transparent;color:var(--muted);font:inherit;font-size:10.5px;cursor:pointer;padding:3px 7px;border-radius:7px;white-space:nowrap}
 .todo-clear:hover{color:var(--text);background:rgba(255,120,60,.1)}
+
+/* ============ Reminders ============ */
+.icon-btn.is-on{color:var(--accent-2);border-color:rgba(255,150,80,.55);background:rgba(255,110,40,.14)}
+html[data-theme="light"] .icon-btn.is-on{color:#c8571b;border-color:rgba(200,110,60,.5);background:rgba(255,140,70,.16)}

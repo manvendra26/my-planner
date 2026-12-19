@@ -46,7 +46,8 @@ const ICONS = {
   users: '<path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>',
   trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0z"/><path d="M7 6H4v1a3 3 0 003 3M17 6h3v1a3 3 0 01-3 3"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>',
-  link: '<path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"/>'
+  link: '<path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"/>',
+  bell: '<path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/>'
 };
 function icon(name, stroke = 1.9) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -191,6 +192,8 @@ function emptyState() {
   const s = {
     name: '',
     theme: 'dark',
+    remindersOn: false,
+    notified: {},
     brainDump: '',
     brainChips: [],
     top3: [],
@@ -317,7 +320,7 @@ function demoState() {
 }
 
 /* ---------- daily history (schema v2) ---------- */
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 function emptyDay() { return { water: 0, sleep: 0, move: 0, read: 0, mood: null, habitsDone: [] }; }
 function getDay(dateOrKey) {
   const key = typeof dateOrKey === 'string' ? dateOrKey : dateKey(dateOrKey);
@@ -419,6 +422,10 @@ function migrate(saved) {
     if (typeof s.profilePin !== 'string') s.profilePin = '';
   }
   if (prevVer < 4 && !Array.isArray(s.sessions)) s.sessions = [];
+  if (prevVer < 6) {
+    if (typeof s.remindersOn !== 'boolean') s.remindersOn = false;
+    if (!s.notified || typeof s.notified !== 'object' || Array.isArray(s.notified)) s.notified = {};
+  }
   if (prevVer < 5) {
     const legacyPages = +((s.reading || {}).pages) || 0;
     if (legacyPages > 0) {
@@ -457,6 +464,8 @@ function hydrateState(saved, hadSaved) {
   if (typeof s.lastBackup !== 'string') s.lastBackup = null;
   if (typeof s.backupSnooze !== 'string') s.backupSnooze = null;
   s.theme = s.theme === 'light' ? 'light' : 'dark';
+  s.remindersOn = !!s.remindersOn;
+  if (!s.notified || typeof s.notified !== 'object' || Array.isArray(s.notified)) s.notified = {};
   return s;
 }
 function loadState() {
@@ -1600,6 +1609,7 @@ function renderWeek(resetScroll) {
       <span class="week-label">${rangeLabel(ws)}</span>
       <button class="icon-btn" data-wnav="next" aria-label="Next week">${icon('chevR')}</button>
       ${thisWeek ? '' : `<button class="btn btn--ghost" data-wnav="today">Back to today</button>`}
+      <button class="btn btn--ghost" type="button" data-action="week-ics" title="Download events and deadlines for Google or Apple Calendar">${icon('download')} Export .ics</button>
       <button class="btn" type="button" data-action="week-add-event">${icon('plus')} Add event</button>
     </div>
   </div>
@@ -1716,6 +1726,8 @@ function bindWeek() {
     if (justDragged) return;
     const addBtn = e.target.closest('[data-action="week-add-event"]');
     if (addBtn) { openEventForm(''); return; }
+    const icsBtn = e.target.closest('[data-action="week-ics"]');
+    if (icsBtn) { downloadICS(); return; }
     const nav = e.target.closest('[data-wnav]');
     if (nav) {
       const k = nav.dataset.wnav;
@@ -3732,6 +3744,163 @@ function showOnboarding() {
   };
 }
 
+/* ---------- reminders (.ics export + in-app alerts) ---------- */
+function icsEscText(s) {
+  return String(s || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1');
+}
+function icsFold(line) {
+  const out = [];
+  let s = String(line);
+  while (s.length > 74) { out.push(s.slice(0, 74)); s = ' ' + s.slice(74); }
+  out.push(s);
+  return out.join('\r\n');
+}
+function icsDateParts(dateKeyStr, timeStr) {
+  const d = parseKey(dateKeyStr);
+  const [hh, mm] = String(timeStr || '09:00').split(':').map(Number);
+  return { y: d.getFullYear(), m: pad(d.getMonth() + 1), day: pad(d.getDate()), hh: pad(clamp(hh || 0, 0, 23)), mm: pad(clamp(mm || 0, 0, 59)) };
+}
+function generateICS() {
+  const nowUtc = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Riyas Planner//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  const ws = weekStart(TODAY);
+  const addEvent = (uidStr, summary, dateStr, startTime, durMin, desc) => {
+    const st = icsDateParts(dateStr, startTime);
+    const startD = new Date(+st.y, +st.m - 1, +st.day, +st.hh, +st.mm);
+    const endD = new Date(startD.getTime() + durMin * 60000);
+    const dt = n => `${n.getFullYear()}${pad(n.getMonth() + 1)}${pad(n.getDate())}T${pad(n.getHours())}${pad(n.getMinutes())}00`;
+    lines.push('BEGIN:VEVENT');
+    lines.push(icsFold('UID:' + uidStr + '@riya-planner.local'));
+    lines.push('DTSTAMP:' + nowUtc);
+    lines.push('DTSTART:' + dt(startD));
+    lines.push('DTEND:' + dt(endD));
+    lines.push(icsFold('SUMMARY:' + icsEscText(summary)));
+    if (desc) lines.push(icsFold('DESCRIPTION:' + icsEscText(desc)));
+    lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT10M', icsFold('DESCRIPTION:' + icsEscText(summary)), 'END:VALARM');
+    lines.push('END:VEVENT');
+  };
+  const addAllDay = (uidStr, summary, dateStr, desc) => {
+    const d = parseKey(dateStr);
+    const nd = addDays(d, 1);
+    const mk = x => `${x.getFullYear()}${pad(x.getMonth() + 1)}${pad(x.getDate())}`;
+    lines.push('BEGIN:VEVENT');
+    lines.push(icsFold('UID:' + uidStr + '@riya-planner.local'));
+    lines.push('DTSTAMP:' + nowUtc);
+    lines.push('DTSTART;VALUE=DATE:' + mk(d));
+    lines.push('DTEND;VALUE=DATE:' + mk(nd));
+    lines.push(icsFold('SUMMARY:' + icsEscText(summary)));
+    if (desc) lines.push(icsFold('DESCRIPTION:' + icsEscText(desc)));
+    lines.push('END:VEVENT');
+  };
+  (state.events || []).forEach(ev => {
+    if (!ev || !ev.title) return;
+    const dateStr = ev.date || dateKey(addDays(ws, ev.day || 0));
+    if (!isDateKeyStr(dateStr)) return;
+    const desc = [ev.area ? 'Area: ' + areaPretty(ev.area) : '', ev.hot ? 'Important' : ''].filter(Boolean).join(' · ');
+    addEvent('ev-' + ev.id, ev.title, dateStr, decToTime(ev.start || 9), Math.max(15, Math.round((ev.dur || 1) * 60)), desc);
+  });
+  (state.todos || []).forEach(t => {
+    if (!t || t.done || !t.text || !t.dueDate || !isDateKeyStr(t.dueDate)) return;
+    const desc = [t.deadline ? 'Deadline' : 'Task due', t.area ? 'Area: ' + areaPretty(t.area) : '', t.priority ? 'Priority: ' + t.priority : ''].filter(Boolean).join(' · ');
+    if (t.deadline && t.dueTime && /^\d{2}:\d{2}$/.test(t.dueTime)) addEvent('dl-' + t.id, (t.deadline ? 'Deadline: ' : '') + t.text, t.dueDate, t.dueTime, 30, desc);
+    else addAllDay((t.deadline ? 'dl-' : 'td-') + t.id, (t.deadline ? 'Deadline: ' : 'Due: ') + t.text, t.dueDate, desc);
+  });
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n') + '\r\n';
+}
+function downloadICS() {
+  try {
+    const ics = generateICS();
+    const count = (ics.match(/BEGIN:VEVENT/g) || []).length;
+    if (!count) { toast('No events or deadlines to export yet.'); return; }
+    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `planner-${dateKey(TODAY)}.ics`;
+    document.body.appendChild(a);
+    a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    toast(`Calendar file ready with ${count} ${count === 1 ? 'item' : 'items'}. Open it in Google or Apple Calendar.`);
+  } catch (e) { toast('Could not create the calendar file.'); }
+}
+
+function updateRemindBtn() {
+  const b = $('#remindBtn');
+  if (!b) return;
+  b.innerHTML = icon('bell');
+  b.classList.toggle('is-on', !!state.remindersOn);
+  const label = state.remindersOn ? 'Reminders on (click to turn off)' : 'Turn event and deadline reminders on';
+  b.title = label; b.setAttribute('aria-label', label);
+}
+function notifyReminder(title, body) {
+  try {
+    if ('Notification' in window && Notification.permission === 'granted') {
+      const n = new Notification(title, { body, tag: 'riya-planner-reminder' });
+      n.onclick = () => { try { window.focus(); } catch (e) {} };
+    }
+  } catch (e) { /* in-app toast below still shows */ }
+}
+function reminderItems() {
+  const items = [];
+  const ws = weekStart(TODAY);
+  (state.events || []).forEach(ev => {
+    if (!ev || !ev.title) return;
+    const dateStr = ev.date || dateKey(addDays(ws, ev.day || 0));
+    if (!isDateKeyStr(dateStr)) return;
+    const timeStr = decToTime(ev.start || 9);
+    items.push({ key: `ev:${ev.id}:${dateStr}:${timeStr}`, date: dateStr, time: timeStr, title: ev.title, kind: 'Event', go: 'week' });
+  });
+  (state.todos || []).forEach(t => {
+    if (!t || t.done || !t.text || !t.dueDate || !isDateKeyStr(t.dueDate)) return;
+    if (t.deadline && t.dueTime && /^\d{2}:\d{2}$/.test(t.dueTime)) items.push({ key: `dl:${t.id}:${t.dueDate}:${t.dueTime}`, date: t.dueDate, time: t.dueTime, title: t.text, kind: 'Deadline', go: 'week' });
+    else if (!t.deadline) items.push({ key: `td:${t.id}:${t.dueDate}:09:00`, date: t.dueDate, time: '09:00', title: t.text, kind: 'Due today', go: 'today' });
+  });
+  return items;
+}
+function checkReminders() {
+  if (!state.remindersOn) return;
+  if (!state.notified || typeof state.notified !== 'object' || Array.isArray(state.notified)) state.notified = {};
+  const now = new Date();
+  let changed = false;
+  const due = [];
+  reminderItems().forEach(item => {
+    if (state.notified[item.key]) return;
+    const d = parseKey(item.date);
+    const [hh, mm] = item.time.split(':').map(Number);
+    const target = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh || 0, mm || 0).getTime();
+    if (now.getTime() >= target && now.getTime() - target <= 12 * 3600 * 1000) {
+      state.notified[item.key] = now.getTime();
+      changed = true;
+      due.push(item);
+    }
+  });
+  if (changed) {
+    const cutoff = Date.now() - 14 * 86400000;
+    Object.keys(state.notified).forEach(k => { if (state.notified[k] < cutoff) delete state.notified[k]; });
+    save();
+    due.sort((a, b) => a.time.localeCompare(b.time));
+    const first = due.slice(0, 3);
+    const html = first.map(x => `⏰ <b>${esc(x.title)}</b> · ${esc(x.kind)} at ${fmtHM(x.time)}`).join('<br>') + (due.length > 3 ? `<br>+${due.length - 3} more` : '');
+    const go = first[0].go;
+    toast(html, go === 'week' ? 'Open Week' : 'Open Today', () => switchView(go), 9000);
+    notifyReminder('Planner reminder', first.map(x => `${x.kind}: ${x.title} at ${fmtHM(x.time)}`).join('\n'));
+  }
+}
+function toggleReminders() {
+  state.remindersOn = !state.remindersOn;
+  save(); updateRemindBtn();
+  if (!state.remindersOn) { toast('Reminders off.'); return; }
+  const okMsg = 'Reminders on while the planner is open. Events, deadlines and tasks due today will alert you.';
+  if ('Notification' in window && typeof Notification.requestPermission === 'function' && Notification.permission === 'default') {
+    try {
+      Notification.requestPermission().then(p => {
+        if (p === 'granted') toast('Reminders on with desktop alerts.'); else toast(okMsg);
+      }).catch(() => toast(okMsg));
+    } catch (e) { toast(okMsg); }
+  } else toast(okMsg);
+}
+
 function applyTheme() {
   const light = state.theme === 'light';
   document.documentElement.dataset.theme = light ? 'light' : 'dark';
@@ -3757,6 +3926,8 @@ function init() {
   syncName();
   $$('[data-ico]').forEach(el => { el.innerHTML = icon(el.dataset.ico); });
   $('#resetBtn').innerHTML = icon('reset');
+  updateRemindBtn();
+  if ($('#remindBtn')) $('#remindBtn').addEventListener('click', toggleReminders);
   if ($('#themeBtn')) $('#themeBtn').addEventListener('click', toggleTheme);
   if ($('#exportBtn')) { $('#exportBtn').innerHTML = icon('download'); $('#exportBtn').addEventListener('click', doExport); }
   if ($('#importBtn')) $('#importBtn').innerHTML = icon('upload');
@@ -3818,6 +3989,8 @@ function init() {
   if (!state.onboarded) showOnboarding();
   tickClock();
   setInterval(tickClock, 20000);
+  setInterval(checkReminders, 30000);
+  checkReminders();
 
   // deep-link hash support (#week, #wheel, ...)
   const h = (location.hash || '').replace('#', '');

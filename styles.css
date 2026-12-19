@@ -696,6 +696,39 @@ input[type=range].slider::-moz-range-thumb{
 .statbar .sb-head{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-bottom:5px}
 .statbar .sb-head b{color:var(--text);font-weight:600}
 
+/* ============ Weekly review ============ */
+.wkrev-today{margin-bottom:15px}
+.wkrev-card{margin-bottom:15px}
+.wkrev-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.wkrev-tile{padding:11px 12px;border-radius:14px;background:rgba(18,11,9,.45);border:1px solid var(--line);min-width:0}
+.wkrev-tile .wt-label{font-family:var(--display);font-weight:600;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.wkrev-tile .wt-val{font-family:var(--display);font-weight:700;font-size:26px;line-height:1.1;margin:5px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wkrev-tile .wt-val small{font-family:var(--body);font-size:10px;font-weight:600;color:var(--muted);margin-left:3px;letter-spacing:.02em}
+.wkrev-tile .wt-sub{font-size:10px;color:var(--dim);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wkrev-note{margin-top:10px;padding:9px 12px;border-radius:11px;background:rgba(255,110,40,.08);border:1px solid var(--line);font-size:11px;color:var(--muted);line-height:1.45}
+.wkrev-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px;margin-top:14px}
+.wkrev-field{display:block;min-width:0}
+.wkrev-field span{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);font-weight:600;margin-bottom:5px}
+.wkrev-field textarea{min-height:62px;font-size:12.5px;line-height:1.5}
+.wkrev-top3,.wkrev-past{margin-top:15px;padding-top:13px;border-top:1px solid var(--line)}
+.wkrev-subhead{display:flex;align-items:center;gap:9px;margin-bottom:9px}
+.wkrev-top3-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.wkrev-top3-row .field{padding:8px 10px;font-size:12px;border-radius:10px;min-width:0}
+.wkrev-actions{display:flex;justify-content:flex-end;margin-top:10px}
+.wkrev-past-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.wkrev-past-item{border:1px solid var(--line);border-radius:11px;background:rgba(18,11,9,.4);overflow:hidden}
+.wkrev-past-item.is-open{border-color:rgba(255,130,60,.4);background:rgba(255,110,40,.07)}
+.wkrev-past-head{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;padding:8px 11px;text-align:left;font-size:12px;color:var(--text)}
+.wkrev-past-head span{font-weight:600;white-space:nowrap}
+.wkrev-past-head em{font-style:normal;margin-left:auto;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.wkrev-past-body{padding:2px 11px 11px;display:flex;flex-direction:column;gap:7px}
+.wkrev-past-body span{display:block;font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);font-weight:600;margin-bottom:2px}
+.wkrev-past-body p{margin:0;font-size:12px;line-height:1.45;color:var(--muted);white-space:pre-wrap;word-break:break-word}
+.wkrev-past-body ol{margin:0;padding-left:18px;font-size:12px;line-height:1.5;color:var(--muted)}
+.wkrev-empty{font-size:11.5px;color:var(--dim);padding:4px 1px}
+@media (max-width:900px){.wkrev-fields{grid-template-columns:1fr}}
+@media (max-width:760px){.wkrev-grid{grid-template-columns:1fr 1fr}.wkrev-top3-row{grid-template-columns:1fr}}
+
 /* ============ Search overlay / tooltip / toast ============ */
 .search-overlay{position:fixed;inset:0;z-index:80;background:rgba(6,4,3,.66);backdrop-filter:blur(8px);display:flex;align-items:flex-start;justify-content:center;padding:12vh 18px 0}
 .search-overlay[hidden]{display:none}

@@ -195,7 +195,8 @@ function emptyState() {
     projects: [],
     visibleCards: ALL_CARDS.slice(),
     onboarded: false,
-    days: {}
+    days: {},
+    reviews: {}
   };
   s.schemaVersion = SCHEMA_VERSION;
   return migrate(s);
@@ -325,7 +326,7 @@ function habitStreak(id) {
   return n;
 }
 function dayScore(e) {
-  if (!e) return { level: 0, logged: false };
+  if (!e) return { level: 0, logged: false, pct: 0 };
   const ids = new Set((state.habits || []).map(h => h.id));
   const hDone = (e.habitsDone || []).filter(id => ids.has(id)).length;
   const hTotal = (state.habits || []).length;
@@ -334,7 +335,7 @@ function dayScore(e) {
   const habitPart = hTotal ? Math.min(1, hDone / hTotal) : 0;
   const score = hTotal ? habitPart * 0.65 + (trackers / 4) * 0.35 : trackers / 4;
   const level = !logged ? 0 : score >= 0.78 ? 4 : score >= 0.52 ? 3 : score >= 0.27 ? 2 : 1;
-  return { level, logged };
+  return { level, logged, pct: Math.round(score * 100) };
 }
 function daysFromLegacy(s) {
   const days = {};
@@ -383,6 +384,7 @@ function migrate(saved) {
     };
   });
   s.days = norm;
+  if (!s.reviews || typeof s.reviews !== 'object' || Array.isArray(s.reviews)) s.reviews = {};
   if (Array.isArray(s.habits)) s.habits = s.habits.map(h => { const o = Object.assign({}, h); delete o.week; delete o.streak; return o; });
   ['waterWeek', 'sleepWeek', 'moveWeek', 'water', 'sleep', 'move', 'mood'].forEach(k => { delete s[k]; });
   s.schemaVersion = SCHEMA_VERSION;
@@ -634,6 +636,7 @@ function renderToday(focusSel) {
   }).join('') || `<li class="todo-empty">No goals yet.</li>`;
 
   const html = `
+  ${TODAY.getDay() === 0 ? `<div class="wkrev-today">${reviewCardHtml()}</div>` : ''}
   <div class="bento">
     <!-- HERO -->
     <section class="card card--hero a-hero" data-card="hero">
@@ -1813,6 +1816,221 @@ function bindWheel() {
 }
 
 /* ============================================================
+   WEEKLY REVIEW
+   ============================================================ */
+let reviewOpenKey = null;
+function reviewKey() { return dateKey(weekStart(TODAY)); }
+function reviewFor(key) {
+  if (!state.reviews || typeof state.reviews !== 'object' || Array.isArray(state.reviews)) state.reviews = {};
+  if (!state.reviews[key]) state.reviews[key] = { well: '', change: '', focus: '', nextTop3: ['', '', ''], updatedAt: null };
+  const r = state.reviews[key];
+  if (!Array.isArray(r.nextTop3)) r.nextTop3 = [];
+  while (r.nextTop3.length < 3) r.nextTop3.push('');
+  ['well', 'change', 'focus'].forEach(k => { if (typeof r[k] !== 'string') r[k] = ''; });
+  return r;
+}
+function reviewStats() {
+  const s = state;
+  const days = Array.from({ length: 7 }, (_, i) => addDays(TODAY, i - 6));
+  const rows = days.map(dt => ({ dt, e: getDay(dt) })).filter(x => x.e);
+  const habits = s.habits || [];
+  const habitIds = new Set(habits.map(h => h.id));
+  const hN = habits.length;
+  const checks = rows.reduce((a, x) => a + (x.e.habitsDone || []).filter(id => habitIds.has(id)).length, 0);
+  const habitGoal = hN * 7;
+  const habitPct = hN ? Math.round((checks / (habitGoal || 1)) * 100) : null;
+  const sleepRows = rows.filter(x => x.e.sleep > 0);
+  const avgSleep = sleepRows.length ? avg(sleepRows.map(x => x.e.sleep)) : null;
+  const waterTotal = sum(rows.map(x => x.e.water || 0));
+  const moveTotal = sum(rows.map(x => x.e.move || 0));
+  const moodRows = rows.filter(x => x.e.mood != null);
+  const moodAvg = moodRows.length ? avg(moodRows.map(x => x.e.mood)) : null;
+  let moodTrend = 'steady';
+  if (moodRows.length >= 2) {
+    const mid = Math.ceil(moodRows.length / 2);
+    const early = avg(moodRows.slice(0, mid).map(x => x.e.mood));
+    const late = avg(moodRows.slice(mid).map(x => x.e.mood));
+    if (late - early >= 0.35) moodTrend = 'up';
+    else if (early - late >= 0.35) moodTrend = 'down';
+  }
+  const scored = rows.map(x => ({ dt: x.dt, sc: dayScore(x.e) })).filter(x => x.sc.logged);
+  let best = null, worst = null;
+  scored.forEach(x => {
+    if (!best || x.sc.pct > best.sc.pct) best = x;
+    if (!worst || x.sc.pct < worst.sc.pct) worst = x;
+  });
+  let streakDays = 0, streakName = '';
+  habits.forEach(h => { const n = habitStreak(h.id); if (n > streakDays) { streakDays = n; streakName = h.name; } });
+  return {
+    habitPct, checks, habitGoal, hN,
+    avgSleep, sleepNights: sleepRows.length,
+    waterTotal, waterGoal: s.waterGoal * 7,
+    moveTotal, moveGoal: s.moveGoal * 7,
+    moodAvg, moodN: moodRows.length, moodTrend,
+    best, worst, streakDays, streakName,
+    logged: rows.length
+  };
+}
+function reviewDayText(dt) { return `${DOW_SHORT[dt.getDay()]} ${dt.getDate()} ${MON_TITLE[dt.getMonth()]}`; }
+function reviewCardHtml() {
+  const s = state;
+  const key = reviewKey();
+  const r = reviewFor(key);
+  const m = reviewStats();
+  const a = addDays(TODAY, -6), b = TODAY;
+  const rangeText = `${a.getDate()} ${MON_TITLE[a.getMonth()]} – ${b.getDate()} ${MON_TITLE[b.getMonth()]}`;
+  const moodEmoji = m.moodN ? MOODS[Math.round(m.moodAvg)].e : '';
+  const moodLabel = m.moodN ? MOODS[Math.round(m.moodAvg)].l : '';
+  const trendText = m.moodTrend === 'up' ? 'Trending up' : m.moodTrend === 'down' ? 'Trending down' : 'Steady';
+  const tiles = `
+    <div class="wkrev-tile">
+      <div class="wt-label">Habits</div>
+      <div class="wt-val">${m.habitPct == null ? '—' : `${m.habitPct}<small>%</small>`}</div>
+      <div class="wt-sub">${m.hN ? `${m.checks} of ${m.habitGoal} check-ins` : 'No habits yet'}</div>
+    </div>
+    <div class="wkrev-tile">
+      <div class="wt-label">Sleep</div>
+      <div class="wt-val">${m.avgSleep == null ? '—' : `${m.avgSleep.toFixed(1)}<small>h</small>`}</div>
+      <div class="wt-sub">${m.sleepNights ? `${m.sleepNights} nights logged · goal ${s.sleepGoal}h` : `No nights logged · goal ${s.sleepGoal}h`}</div>
+    </div>
+    <div class="wkrev-tile">
+      <div class="wt-label">Water</div>
+      <div class="wt-val">${m.waterTotal}<small>glasses</small></div>
+      <div class="wt-sub">of ${m.waterGoal} goal over 7 days</div>
+    </div>
+    <div class="wkrev-tile">
+      <div class="wt-label">Movement</div>
+      <div class="wt-val">${m.moveTotal}<small>min</small></div>
+      <div class="wt-sub">of ${m.moveGoal} min goal over 7 days</div>
+    </div>
+    <div class="wkrev-tile">
+      <div class="wt-label">Mood</div>
+      <div class="wt-val">${m.moodN ? `${moodEmoji} ${m.moodAvg.toFixed(1)}` : '—'}</div>
+      <div class="wt-sub">${m.moodN ? `${moodLabel} · ${trendText}` : 'No check-ins yet'}</div>
+    </div>
+    <div class="wkrev-tile">
+      <div class="wt-label">Best day</div>
+      <div class="wt-val">${m.best ? `${DOW_SHORT[m.best.dt.getDay()]} ${m.best.dt.getDate()}` : '—'}</div>
+      <div class="wt-sub">${m.best ? `${MON_TITLE[m.best.dt.getMonth()]} · ${m.best.sc.pct}% done` : 'No logged days yet'}</div>
+    </div>
+    <div class="wkrev-tile">
+      <div class="wt-label">Worst day</div>
+      <div class="wt-val">${m.worst ? `${DOW_SHORT[m.worst.dt.getDay()]} ${m.worst.dt.getDate()}` : '—'}</div>
+      <div class="wt-sub">${m.worst ? `${MON_TITLE[m.worst.dt.getMonth()]} · ${m.worst.sc.pct}% done` : 'No logged days yet'}</div>
+    </div>
+    <div class="wkrev-tile">
+      <div class="wt-label">Longest streak</div>
+      <div class="wt-val">${m.hN ? `${m.streakDays}<small>days</small>` : '—'}</div>
+      <div class="wt-sub">${m.streakDays && m.streakName ? esc(m.streakName) : (m.hN ? 'No active streak' : 'No habits yet')}</div>
+    </div>`;
+
+  const past = Object.keys(s.reviews || {})
+    .filter(k => k !== key && /^\d{4}-\d{2}-\d{2}$/.test(k))
+    .filter(k => {
+      const x = s.reviews[k];
+      return x && (String(x.well || '').trim() || String(x.change || '').trim() || String(x.focus || '').trim() || (x.nextTop3 || []).some(t => String(t || '').trim()));
+    })
+    .sort().reverse();
+  const pastHtml = past.length ? past.map(k => {
+    const ws = parseKey(k), we = addDays(ws, 6);
+    const x = s.reviews[k];
+    const open = reviewOpenKey === k;
+    const label = `${ws.getDate()} ${MON_TITLE[ws.getMonth()]} – ${we.getDate()} ${MON_TITLE[we.getMonth()]} ${we.getFullYear()}`;
+    const top = (x.nextTop3 || []).map(t => String(t || '').trim()).filter(Boolean);
+    const body = open ? `
+      <div class="wkrev-past-body">
+        <div><span>What went well</span><p>${esc(String(x.well || '').trim() || '—')}</p></div>
+        <div><span>What to change</span><p>${esc(String(x.change || '').trim() || '—')}</p></div>
+        <div><span>One focus for next week</span><p>${esc(String(x.focus || '').trim() || '—')}</p></div>
+        ${top.length ? `<div><span>Next week's top 3</span><ol>${top.map(t => `<li>${esc(t)}</li>`).join('')}</ol></div>` : ''}
+      </div>` : '';
+    return `<li class="wkrev-past-item ${open ? 'is-open' : ''}">
+      <button type="button" class="wkrev-past-head" data-action="review-open" data-key="${k}" aria-expanded="${open ? 'true' : 'false'}">
+        <span>${label}</span>
+        <em>${esc(String(x.focus || '').trim() || String(x.well || '').trim() || 'Open review')}</em>
+      </button>
+      ${body}
+    </li>`;
+  }).join('') : `<li class="wkrev-empty">Past reviews will appear here after each week.</li>`;
+
+  return `
+  <section class="card wkrev-card" data-review-card>
+    <div class="card-head">
+      <span class="chip">${icon('target')}</span>
+      <span class="card-title">Weekly review</span>
+      <span class="head-note">last 7 days · ${rangeText}</span>
+    </div>
+    <div class="wkrev-grid">${tiles}</div>
+    ${m.logged ? '' : `<div class="wkrev-note">No activity logged in the last 7 days yet. Add water, sleep, movement, mood or habits to fill this review.</div>`}
+    <div class="wkrev-fields">
+      <label class="wkrev-field"><span>What went well</span>
+        <textarea class="field" rows="2" data-rfield="well" data-key="${key}" placeholder="Three wins, big or small...">${esc(r.well)}</textarea>
+      </label>
+      <label class="wkrev-field"><span>What to change</span>
+        <textarea class="field" rows="2" data-rfield="change" data-key="${key}" placeholder="One thing to do differently...">${esc(r.change)}</textarea>
+      </label>
+      <label class="wkrev-field"><span>One focus for next week</span>
+        <textarea class="field" rows="2" data-rfield="focus" data-key="${key}" placeholder="The one thing that matters most...">${esc(r.focus)}</textarea>
+      </label>
+    </div>
+    <div class="wkrev-top3">
+      <div class="wkrev-subhead"><span class="card-title">Next week's top 3</span><span class="head-note">writes into your Top 3 list</span></div>
+      <div class="wkrev-top3-row">
+        ${[0, 1, 2].map(i => `<input class="field" type="text" data-rtop3="${i}" data-key="${key}" value="${esc(r.nextTop3[i])}" placeholder="Priority ${i + 1}..." autocomplete="off" aria-label="Next week priority ${i + 1}" />`).join('')}
+      </div>
+      <div class="wkrev-actions">
+        <button class="btn btn--accent" type="button" data-action="review-top3" data-key="${key}">Set next week's top 3</button>
+      </div>
+    </div>
+    <div class="wkrev-past">
+      <div class="wkrev-subhead"><span class="card-title">Past reviews</span><span class="head-note">${past.length} saved</span></div>
+      <ul class="wkrev-past-list">${pastHtml}</ul>
+    </div>
+  </section>`;
+}
+function setNextTop3(key) {
+  const r = reviewFor(key);
+  const items = r.nextTop3.map(t => String(t || '').trim()).filter(Boolean).slice(0, 3);
+  if (!items.length) { toast('Type at least one task for next week.'); return; }
+  if (state.top3 && state.top3.length && !confirm('Replace your current Top 3 with next week\'s Top 3?')) return;
+  state.top3 = items.map(text => ({ text, done: false }));
+  save();
+  toast(`Top 3 set: <b>${items.length}</b> ${items.length === 1 ? 'task' : 'tasks'} ready on Today.`, 'Open Today', () => switchView('today'));
+  if (currentView === 'stats') renderStats(); else renderToday();
+}
+function bindReview(root) {
+  if (!root) return;
+  root.addEventListener('click', e => {
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    if (el.dataset.action === 'review-top3') setNextTop3(el.dataset.key);
+    else if (el.dataset.action === 'review-open') {
+      reviewOpenKey = reviewOpenKey === el.dataset.key ? null : el.dataset.key;
+      if (currentView === 'stats') renderStats(); else renderToday();
+    }
+  });
+  root.addEventListener('input', e => {
+    const f = e.target.closest('[data-rfield]');
+    if (f) {
+      const r = reviewFor(f.dataset.key);
+      r[f.dataset.rfield] = f.value;
+      r.updatedAt = Date.now();
+      save();
+      return;
+    }
+    const t = e.target.closest('[data-rtop3]');
+    if (t) {
+      const r = reviewFor(t.dataset.key);
+      const i = +t.dataset.rtop3;
+      if (!Array.isArray(r.nextTop3)) r.nextTop3 = ['', '', ''];
+      r.nextTop3[i] = t.value;
+      r.updatedAt = Date.now();
+      save();
+    }
+  });
+}
+
+/* ============================================================
    STATS VIEW
    ============================================================ */
 function sleepLineChart(vals) {
@@ -1988,6 +2206,7 @@ function renderStats() {
       <p>Sleep, exercise, water and habits — the week at a glance.</p>
     </div>
   </div>
+  ${reviewCardHtml()}
   ${tiles}
   <div class="stats-grid">
     <section class="card s-span7">
@@ -2619,13 +2838,14 @@ function init() {
   $('#brandHome').addEventListener('click', e => { e.preventDefault(); switchView('today'); });
 
   bindToday(); bindWeek(); bindY2027(); bindWheel(); bindSearch(); bindDocs();
+  bindReview($('#view-today')); bindReview($('#view-stats'));
 
   $('#resetBtn').addEventListener('click', () => {
     if (!confirm('Reset all planner data?')) return;
     try { localStorage.removeItem(KEY); } catch (e) {}
     state = defaultState();
     weekOffset = 0; weekScroll = null;
-    planFormOpen = false; goalForm = null; waterPrev = null;
+    planFormOpen = false; goalForm = null; waterPrev = null; reviewOpenKey = null;
     save(); syncName();
     renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats();
     if (!state.onboarded) showOnboarding();

@@ -1042,3 +1042,19 @@ select.field option{background:#1a100c;color:var(--text)}
 .btn--ghost{background:transparent;border:1px solid var(--line);color:var(--muted)}
 .btn--ghost:hover{color:var(--text);border-color:var(--line-strong)}
 .btn--accent{background:linear-gradient(135deg,#ff8a2a,#ff4d12);color:#1b0c05;border:0;font-weight:700}
+
+/* ============ Week quick add (click a slot) ============ */
+.week-col{cursor:cell}
+.week-col:hover{background-color:rgba(255,110,40,.05)}
+.week-col.is-today:hover{background-color:rgba(255,110,40,.085)}
+.wdl{position:absolute;left:5px;right:5px;height:26px;display:flex;align-items:center;gap:6px;padding:0 8px;border-radius:9px;border:1px solid rgba(255,120,80,.55);background:linear-gradient(150deg,rgba(70,30,22,.92),rgba(34,17,14,.94));color:#ffd9c7;cursor:pointer;z-index:4;font:inherit;text-align:left;overflow:hidden;box-shadow:0 8px 18px -12px rgba(0,0,0,.9);transition:border-color .18s,transform .18s}
+.wdl:hover{border-color:rgba(255,160,110,.85);transform:translateY(-1px);z-index:7}
+.wdl i{width:6px;height:6px;border-radius:2px;background:#ff6a3a;flex:0 0 auto;transform:rotate(45deg)}
+.wdl b{font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.wdl span{font-size:9.5px;color:#ffb89a;white-space:nowrap;flex:0 0 auto}
+.todo-badge.is-deadline{color:#ffd7c4;background:rgba(255,70,40,.26);border:1px solid rgba(255,110,70,.65)}
+.kind-tabs{display:flex;gap:6px;margin:8px 0 12px}
+.kind-tab{flex:1;padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:rgba(18,11,9,.45);color:var(--muted);font-family:var(--body);font-size:12px;font-weight:600;cursor:pointer;transition:.15s}
+.kind-tab:hover{border-color:var(--line-strong);color:var(--text)}
+.kind-tab.is-active{background:linear-gradient(135deg,#ff8a2a,#ff4d12);color:#1b0c05;border-color:transparent}
+.event-box .kind-tabs + p{margin-top:-4px;margin-bottom:14px}

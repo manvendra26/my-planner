@@ -1014,6 +1014,7 @@ function todoTagHtml(t) {
       tags.push(`<span class="todo-badge is-due">${DOW_SHORT[dt.getDay()]} ${dt.getDate()} ${MON_TITLE[dt.getMonth()]}</span>`);
     }
   }
+  if (t.deadline && t.dueTime) tags.push(`<span class="todo-badge is-deadline">Due ${fmtHM(t.dueTime)}</span>`);
   if (t.priority && PRIO_LABEL[t.priority]) tags.push(`<span class="todo-prio-tag prio-${t.priority}">${PRIO_LABEL[t.priority]}</span>`);
   if (t.area) tags.unshift(`<span class="area-tag" title="Wheel area">${esc(t.area)}</span>`);
   return tags.join('');
@@ -1419,6 +1420,12 @@ function bindToday() {
    WEEK VIEW
    ============================================================ */
 const H0 = 6, H1 = 23, HH = 48;
+function hmDecimal(hm) {
+  const parts = String(hm || '').split(':').map(Number);
+  if (isNaN(parts[0]) || isNaN(parts[1])) return 0;
+  return parts[0] + parts[1] / 60;
+}
+function fmtHM(hm) { return fmtTime(hmDecimal(hm)); }
 
 function rangeLabel(ws) {
   const we = addDays(ws, 6);
@@ -1448,7 +1455,8 @@ function renderWeek(resetScroll) {
   }
 
   const cols = days.map((day, i) => {
-    const evs = state.events.filter(ev => (ev.date ? ev.date === dateKey(day) : ev.day === i)).sort((a, b) => a.start - b.start).map(ev => {
+    const dkey = dateKey(day);
+    const evs = state.events.filter(ev => (ev.date ? ev.date === dkey : ev.day === i)).sort((a, b) => a.start - b.start).map(ev => {
       const top = (ev.start - H0) * HH + 2;
       const hgt = Math.max(26, ev.dur * HH - 4);
       const cls = ev.hot ? 'is-hot' : '';
@@ -1457,7 +1465,14 @@ function renderWeek(resetScroll) {
         <b>${esc(ev.title)}</b><span>${fmtTime(ev.start)}${hgt > 40 && ev.dur >= 1 ? ' – ' + fmtTime(ev.start + ev.dur) : ''}</span>
       </button>`;
     }).join('');
-    return `<div class="week-col ${sameDay(day, TODAY) ? 'is-today' : ''}">${evs}</div>`;
+    const deadlines = state.todos.filter(t => t.deadline && !t.done && t.dueDate === dkey && t.dueTime).map(t => {
+      const start = clamp(hmDecimal(t.dueTime), H0, H1 - 0.25);
+      const top = (start - H0) * HH + 2;
+      return `<button class="wdl" type="button" data-deadline="${t.id}" style="top:${top}px" title="Deadline: ${esc(t.text)} · ${fmtTime(start)}${t.area ? ' · ' + esc(t.area) : ''}">
+        <i></i><b>${esc(t.text)}</b><span>${fmtTime(start)}</span>
+      </button>`;
+    }).join('');
+    return `<div class="week-col ${sameDay(day, TODAY) ? 'is-today' : ''}" data-day="${i}" data-date="${dkey}">${evs}${deadlines}</div>`;
   }).join('');
 
   const habitIds = new Set(state.habits.map(h => h.id));
@@ -1482,7 +1497,7 @@ function renderWeek(resetScroll) {
   <div class="page-head">
     <div>
       <h2>Your <em>week</em></h2>
-      <p>Drag an event to a new slot, or tap it to move it one day ahead. ${thisWeek ? 'Today is highlighted.' : 'You are viewing another week.'}</p>
+      <p>Click an empty slot to add an event, task or deadline. Drag an event to a new slot, or tap it to move it one day ahead. ${thisWeek ? 'Today is highlighted.' : 'You are viewing another week.'}</p>
     </div>
     <span class="spacer"></span>
     <div class="week-nav">
@@ -1579,6 +1594,20 @@ function onEventClick(id) {
   });
 }
 
+function onDeadlineClick(id) {
+  const t = state.todos.find(x => x.id === id);
+  if (!t) return;
+  const d = t.dueDate ? parseKey(t.dueDate) : TODAY;
+  toast(`<b>Deadline: ${esc(t.text)}</b> · ${DOW_SHORT[d.getDay()]} ${d.getDate()} ${MON_TITLE[d.getMonth()]} · ${fmtHM(t.dueTime)}`, 'Mark done', () => {
+    t.done = true;
+    save(); renderWeek(); renderToday(); renderWheel();
+    toast(`Deadline done: <b>${esc(t.text)}</b>.`, 'Undo', () => {
+      t.done = false;
+      save(); renderWeek(); renderToday(); renderWheel();
+    });
+  });
+}
+
 function bindWeek() {
   const view = $('#view-week');
   let drag = null;
@@ -1597,8 +1626,17 @@ function bindWeek() {
       renderWeek(true);
       return;
     }
+    const dl = e.target.closest('.wdl');
+    if (dl) { onDeadlineClick(dl.dataset.deadline); return; }
     const ev = e.target.closest('.wev');
-    if (ev) onEventClick(ev.dataset.id);
+    if (ev) { onEventClick(ev.dataset.id); return; }
+    const col = e.target.closest('.week-col');
+    if (col && col.dataset.date) {
+      const rect = col.getBoundingClientRect();
+      const h = clamp(Math.round((H0 + (e.clientY - rect.top) / HH) * 4) / 4, H0, H1 - 0.25);
+      const hh = Math.floor(h), mm = Math.round((h - hh) * 60);
+      openEventForm('', { date: col.dataset.date, time: pad(hh) + ':' + pad(mm) });
+    }
   });
 
   view.addEventListener('pointerdown', e => {
@@ -2016,71 +2054,153 @@ function wheelActivity() {
   return map;
 }
 function areaPretty(n) { const s = String(n || ''); return s.charAt(0) + s.slice(1).toLowerCase(); }
-function openEventForm(area) {
-  eventForm = { area: normArea(area) };
+function openEventForm(area, preset) {
+  const p = preset || {};
+  eventForm = {
+    kind: p.kind || 'event',
+    area: p.area !== undefined ? normArea(p.area) : normArea(area),
+    date: p.date || dateKey(TODAY),
+    time: p.time || nextPlanTime(),
+    dur: p.dur || '1',
+    prio: p.prio || '',
+    title: p.title || '',
+    fromWheel: !!area && !preset
+  };
   renderEventForm();
+}
+function captureEventForm() {
+  if (!eventForm) return;
+  const val = id => { const el = document.getElementById(id); return el ? el.value : undefined; };
+  const t = val('evTitle'); if (t !== undefined) eventForm.title = t;
+  const a = val('evArea'); if (a !== undefined) eventForm.area = a;
+  const d = val('evDate'); if (d !== undefined) eventForm.date = d;
+  const tm = val('evTime'); if (tm !== undefined) eventForm.time = tm;
+  const du = val('evDur'); if (du !== undefined) eventForm.dur = du;
+  const pr = val('evPrio'); if (pr !== undefined) eventForm.prio = pr;
 }
 function renderEventForm() {
   const overlay = $('#eventOverlay');
   if (!overlay) return;
-  if (!eventForm) { overlay.hidden = true; overlay.innerHTML = ''; return; }
-  const area = eventForm.area || '';
+  if (!eventForm) { overlay.hidden = true; overlay.innerHTML = ''; overlay.onclick = null; return; }
+  const f = eventForm;
+  const kind = f.kind || 'event';
+  const area = f.area || '';
   const areas = wheelAreaNames();
   const durs = [['0.5', '30 min'], ['0.75', '45 min'], ['1', '1 hour'], ['1.5', '1.5 hours'], ['2', '2 hours']];
-  overlay.innerHTML = `
-    <div class="onboard-box event-box">
-      <h2>Plan something</h2>
-      <p>${area ? `Add a Week event for <b>${esc(areaPretty(area))}</b>.` : 'Add an event to your Week.'}</p>
-      <label class="onboard-field">What?
-        <input id="evTitle" class="field" type="text" placeholder="e.g. Evening walk" autocomplete="off" />
-      </label>
+  const prios = [['', 'Normal'], ['high', 'High'], ['med', 'Medium'], ['low', 'Low']];
+  const kindBtn = (k, label) => `<button type="button" class="kind-tab${kind === k ? ' is-active' : ''}" data-kind="${k}" role="tab" aria-selected="${kind === k}">${label}</button>`;
+  const hint = kind === 'event' ? 'Shows on your Week calendar.' : kind === 'task' ? 'Adds a task to your Today list.' : 'Shows on your Week at the due time and in your task list.';
+  const dateLabel = kind === 'deadline' ? 'Due date' : 'Date';
+  const prioSelect = `<select id="evPrio" class="field">${prios.map(([v, l]) => `<option value="${v}"${v === (f.prio || '') ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  const mainRow = `
       <div class="event-row">
         <label class="onboard-field">Area
           <select id="evArea" class="field"><option value="">No area</option>${areas.map(n => `<option value="${esc(n)}"${normArea(n) === area ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
         </label>
-        <label class="onboard-field">Date
-          <input id="evDate" class="field" type="date" value="${dateKey(TODAY)}" />
+        <label class="onboard-field">${dateLabel}
+          <input id="evDate" class="field" type="date" value="${esc(f.date || '')}" />
         </label>
-      </div>
+      </div>`;
+  const timeRow = kind === 'event' ? `
       <div class="event-row">
         <label class="onboard-field">Start time
-          <input id="evTime" class="field" type="time" value="${nextPlanTime()}" />
+          <input id="evTime" class="field" type="time" value="${esc(f.time || '')}" />
         </label>
         <label class="onboard-field">Length
-          <select id="evDur" class="field">${durs.map(([v, l]) => `<option value="${v}"${v === '1' ? ' selected' : ''}>${l}</option>`).join('')}</select>
+          <select id="evDur" class="field">${durs.map(([v, l]) => `<option value="${v}"${String(v) === String(f.dur || '1') ? ' selected' : ''}>${l}</option>`).join('')}</select>
         </label>
+      </div>` : kind === 'deadline' ? `
+      <div class="event-row">
+        <label class="onboard-field">Due time
+          <input id="evTime" class="field" type="time" value="${esc(f.time || '')}" />
+        </label>
+        <label class="onboard-field">Priority
+          ${prioSelect}
+        </label>
+      </div>` : `
+      <div class="event-row">
+        <label class="onboard-field">Priority
+          ${prioSelect}
+        </label>
+      </div>`;
+  const saveLabel = kind === 'task' ? 'Add task' : kind === 'deadline' ? 'Add deadline' : 'Add event';
+  const heading = f.fromWheel ? 'Plan something' : kind === 'task' ? 'New task' : kind === 'deadline' ? 'New deadline' : 'New event';
+  const placeholder = kind === 'task' ? 'e.g. Pay electricity bill' : kind === 'deadline' ? 'e.g. Submit project report' : 'e.g. Evening walk';
+  overlay.innerHTML = `
+    <div class="onboard-box event-box">
+      <h2>${heading}</h2>
+      <div class="kind-tabs" role="tablist" aria-label="Item type">
+        ${kindBtn('event', 'Event')}${kindBtn('task', 'Task')}${kindBtn('deadline', 'Deadline')}
       </div>
+      <p>${hint}${area ? ` Area: <b>${esc(areaPretty(area))}</b>.` : ''}</p>
+      <label class="onboard-field">What?
+        <input id="evTitle" class="field" type="text" value="${esc(f.title || '')}" placeholder="${placeholder}" autocomplete="off" />
+      </label>
+      ${mainRow}
+      ${timeRow}
       <div class="onboard-actions">
         <button class="btn btn--ghost" type="button" id="evCancel">Cancel</button>
-        <button class="btn btn--accent" type="button" id="evSave">Add event</button>
+        <button class="btn btn--accent" type="button" id="evSave">${saveLabel}</button>
       </div>
     </div>`;
   overlay.hidden = false;
+  overlay.onclick = e => { if (e.target === overlay) { eventForm = null; renderEventForm(); } };
+  $$('.kind-tab', overlay).forEach(b => { b.onclick = () => { captureEventForm(); eventForm.kind = b.dataset.kind; renderEventForm(); }; });
   $('#evCancel').onclick = () => { eventForm = null; renderEventForm(); };
   $('#evSave').onclick = createEventFromForm;
   const t = $('#evTitle');
-  if (t) t.focus();
+  if (t) {
+    t.focus();
+    const n = (t.value || '').length;
+    try { t.setSelectionRange(n, n); } catch (err) { /* no text cursor */ }
+  }
 }
 function createEventFromForm() {
-  const title = ($('#evTitle') ? $('#evTitle').value : '').trim();
-  const area = $('#evArea') ? $('#evArea').value : '';
-  const dateStr = $('#evDate') ? $('#evDate').value : '';
-  const timeStr = $('#evTime') ? $('#evTime').value : '';
-  const dur = Number($('#evDur') ? $('#evDur').value : 1) || 1;
-  if (!title) { toast('Give the event a name.'); return; }
-  if (!dateStr) { toast('Pick a date for the event.'); return; }
-  if (!timeStr) { toast('Pick a start time.'); return; }
-  const [hh, mm] = timeStr.split(':').map(Number);
-  if (isNaN(hh) || isNaN(mm)) { toast('Pick a start time.'); return; }
+  if (!eventForm) return;
+  captureEventForm();
+  const f = eventForm;
+  const kind = f.kind || 'event';
+  const title = String(f.title || '').trim();
+  const area = String(f.area || '').trim();
+  const dateStr = f.date || '';
+  let timeStr = f.time || '';
+  const dur = Number(f.dur || 1) || 1;
+  const prio = f.prio || '';
+  if (!title) { toast(kind === 'event' ? 'Give the event a name.' : 'Give it a name.'); return; }
+  if (!dateStr) { toast('Pick a date.'); return; }
   const d = parseKey(dateStr);
-  const start = clamp(Math.round((hh + mm / 60) * 4) / 4, H0, H1 - 0.25);
-  const durFit = Math.min(dur, +(H1 - start).toFixed(2));
-  const ev = { id: uid(), day: (d.getDay() + 6) % 7, date: dateKey(d), start, dur: durFit, title, hot: false };
-  if (area) ev.area = area;
-  state.events.push(ev);
+  if (isNaN(d.getTime())) { toast('Pick a date.'); return; }
+  if (kind === 'event') {
+    if (!timeStr) { toast('Pick a start time.'); return; }
+    const [hh, mm] = timeStr.split(':').map(Number);
+    if (isNaN(hh) || isNaN(mm)) { toast('Pick a start time.'); return; }
+    const start = clamp(Math.round((hh + mm / 60) * 4) / 4, H0, H1 - 0.25);
+    const durFit = Math.min(dur, +(H1 - start).toFixed(2));
+    const ev = { id: uid(), day: (d.getDay() + 6) % 7, date: dateKey(d), start, dur: durFit, title, hot: false };
+    if (area) ev.area = area;
+    state.events.push(ev);
+    eventForm = null;
+    save(); renderEventForm(); renderWeek(); renderWheel();
+    toast(`Added <b>${esc(title)}</b> on ${DOW_SHORT[d.getDay()]} at ${fmtTime(start)}${area ? ` · ${esc(area)}` : ''}.`, 'Open Week', () => switchView('week'));
+    return;
+  }
+  if (kind === 'deadline') {
+    const parts = timeStr.split(':').map(Number);
+    if (!timeStr || isNaN(parts[0]) || isNaN(parts[1])) { toast('Pick a due time.'); return; }
+    timeStr = pad(parts[0]) + ':' + pad(parts[1]);
+  }
+  const todo = { id: uid(), text: title, done: false, dueDate: dateStr };
+  if (prio) todo.priority = prio;
+  if (area) todo.area = area;
+  if (kind === 'deadline') { todo.deadline = true; todo.dueTime = timeStr; }
+  state.todos.push(todo);
   eventForm = null;
-  save(); renderEventForm(); renderWeek(); renderWheel();
-  toast(`Added <b>${esc(title)}</b> on ${DOW_SHORT[d.getDay()]} at ${fmtTime(start)}${area ? ` · ${esc(area)}` : ''}.`, 'Open Week', () => switchView('week'));
+  save(); renderEventForm(); renderToday(); renderWeek(); renderWheel();
+  if (kind === 'deadline') {
+    toast(`Added deadline <b>${esc(title)}</b> on ${DOW_SHORT[d.getDay()]} ${d.getDate()} ${MON_TITLE[d.getMonth()]} at ${fmtHM(todo.dueTime)}.`, 'Open Week', () => switchView('week'));
+  } else {
+    toast(`Added task <b>${esc(title)}</b> for ${DOW_SHORT[d.getDay()]} ${d.getDate()} ${MON_TITLE[d.getMonth()]}.`, 'Open Today', () => switchView('today'));
+  }
 }
 
 function renderWheel() {

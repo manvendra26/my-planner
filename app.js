@@ -430,6 +430,7 @@ let currentView = 'today';
 let planFormOpen = false;
 let waterPrev = null;
 let goalForm = null;
+let eventForm = null;
 
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage full or blocked */ }
@@ -577,6 +578,7 @@ function renderToday(focusSel) {
     <li class="habit-row ${doneToday.includes(h.id) ? 'is-done' : ''}" data-action="habit" data-id="${h.id}">
       <span class="habit-check">${icon('check')}</span>
       <span class="habit-name editable" contenteditable="true" data-edit="habit" data-id="${h.id}">${esc(h.name)}</span>
+      ${h.area ? `<span class="area-tag" title="Wheel area">${esc(h.area)}</span>` : ''}
       <span class="habit-week">${wk}</span>
       <span class="habit-streak ${st ? '' : 'zero'}">${st ? st + 'd' : '—'}</span>
       <button class="icon-ghost habit-del" data-action="habit-del" data-id="${h.id}" aria-label="Delete habit" title="Delete habit">${icon('trash')}</button>
@@ -801,6 +803,7 @@ function renderToday(focusSel) {
       <ul class="habit-list">${habitsHtml}</ul>
       <div class="habit-add">
         <input id="habitInput" class="field" type="text" placeholder="Add a habit..." autocomplete="off" />
+        <select id="habitArea" class="field area-select" aria-label="Wheel area" title="Wheel area (optional)">${areaOptions('')}</select>
         <button class="step step--accent" data-action="habit-add" aria-label="Add habit">${icon('plus')}</button>
       </div>
     </section>
@@ -858,6 +861,7 @@ function renderToday(focusSel) {
           <option value="med">Med</option>
           <option value="low">Low</option>
         </select>
+        <select id="todoArea" class="field todo-area" aria-label="Wheel area" title="Wheel area (optional)">${areaOptions('')}</select>
         <button class="step step--accent" data-action="todo-add" aria-label="Add todo">${icon('plus')}</button>
       </div>
       <div class="todo-foot"><span>Small things, out of your head.</span><b>${openTodos} open</b></div>
@@ -930,6 +934,7 @@ function todoTagHtml(t) {
     }
   }
   if (t.priority && PRIO_LABEL[t.priority]) tags.push(`<span class="todo-prio-tag prio-${t.priority}">${PRIO_LABEL[t.priority]}</span>`);
+  if (t.area) tags.unshift(`<span class="area-tag" title="Wheel area">${esc(t.area)}</span>`);
   return tags.join('');
 }
 function todoRowHtml(x) {
@@ -985,9 +990,11 @@ function addTodo() {
   if (!text) return;
   const due = $('#todoDue') ? $('#todoDue').value : '';
   const prio = $('#todoPriority') ? $('#todoPriority').value : '';
+  const area = $('#todoArea') ? $('#todoArea').value : '';
   const todo = { id: uid(), text, done: false };
   if (due) todo.dueDate = due;
   if (prio) todo.priority = prio;
+  if (area) todo.area = area;
   state.todos.push(todo);
   save(); renderToday('todoInput');
 }
@@ -1005,7 +1012,10 @@ function addHabit() {
   if (!input) return;
   const name = input.value.trim();
   if (!name) { toast('Type a habit first.'); return; }
-  state.habits.push({ id: uid(), name });
+  const area = $('#habitArea') ? $('#habitArea').value : '';
+  const habit = { id: uid(), name };
+  if (area) habit.area = area;
+  state.habits.push(habit);
   save(); renderToday('habitInput');
 }
 function addPlan() {
@@ -1362,7 +1372,7 @@ function renderWeek(resetScroll) {
       const hgt = Math.max(26, ev.dur * HH - 4);
       const cls = ev.hot ? 'is-hot' : '';
       const compact = hgt < 44 ? ' short' : '';
-      return `<button class="wev ${cls}${compact}" data-id="${ev.id}" type="button" style="top:${top}px;height:${hgt}px" title="${esc(ev.title)} · ${fmtTime(ev.start)}">
+      return `<button class="wev ${cls}${compact}" data-id="${ev.id}" type="button" style="top:${top}px;height:${hgt}px"       title="${esc(ev.title)} · ${fmtTime(ev.start)}${ev.area ? ' · ' + esc(ev.area) : ''}">
         <b>${esc(ev.title)}</b><span>${fmtTime(ev.start)}${hgt > 40 && ev.dur >= 1 ? ' – ' + fmtTime(ev.start + ev.dur) : ''}</span>
       </button>`;
     }).join('');
@@ -1399,6 +1409,7 @@ function renderWeek(resetScroll) {
       <span class="week-label">${rangeLabel(ws)}</span>
       <button class="icon-btn" data-wnav="next" aria-label="Next week">${icon('chevR')}</button>
       ${thisWeek ? '' : `<button class="btn btn--ghost" data-wnav="today">Back to today</button>`}
+      <button class="btn" type="button" data-action="week-add-event">${icon('plus')} Add event</button>
     </div>
   </div>
 
@@ -1468,7 +1479,7 @@ function onEventClick(id) {
   if (!ev) return;
   const ws = addDays(weekStart(TODAY), weekOffset * 7);
   const day = ev.date ? parseKey(ev.date) : addDays(ws, ev.day);
-  toast(`<b>${esc(ev.title)}</b> · ${DOW_SHORT[day.getDay()]} ${fmtTime(ev.start)}`, 'Move +1 day', () => {
+  toast(`<b>${esc(ev.title)}</b> · ${DOW_SHORT[day.getDay()]} ${fmtTime(ev.start)}${ev.area ? ` · ${esc(ev.area)}` : ''}`, 'Move +1 day', () => {
     const oldDay = ev.day, oldDate = ev.date;
     if (ev.date) {
       const nd = addDays(parseKey(ev.date), 1);
@@ -1494,6 +1505,8 @@ function bindWeek() {
 
   view.addEventListener('click', e => {
     if (justDragged) return;
+    const addBtn = e.target.closest('[data-action="week-add-event"]');
+    if (addBtn) { openEventForm(''); return; }
     const nav = e.target.closest('[data-wnav]');
     if (nav) {
       const k = nav.dataset.wnav;
@@ -1886,14 +1899,134 @@ function heatHtml() {
   </div>`;
 }
 
+/* ---------- wheel areas & linked activity ---------- */
+function wheelAreaNames() { return (state.wheel || []).map(w => w.name); }
+function normArea(a) { return String(a || '').trim().toUpperCase(); }
+function areaOptions(selected) {
+  const sel = normArea(selected);
+  return `<option value="">Area</option>` + wheelAreaNames().map(n => `<option value="${esc(n)}"${sel && normArea(n) === sel ? ' selected' : ''}>${esc(n)}</option>`).join('');
+}
+function wheelActivity() {
+  const map = {};
+  wheelAreaNames().forEach(n => { map[n] = { habits: 0, tasks: 0, events: 0, total: 0 }; });
+  const keyFor = a => { const u = normArea(a); return u && map[u] ? u : null; };
+  const days = weekDates(TODAY);
+  const weekKeys = new Set(days.map(dateKey));
+  const now = new Date();
+  const nowH = now.getHours() + now.getMinutes() / 60;
+  (state.habits || []).forEach(h => {
+    const k = keyFor(h.area); if (!k) return;
+    days.forEach(dt => { const e = getDay(dt); if (e && (e.habitsDone || []).includes(h.id)) map[k].habits++; });
+  });
+  (state.todos || []).forEach(t => {
+    if (!t.done) return;
+    const k = keyFor(t.area); if (k) map[k].tasks++;
+  });
+  (state.events || []).forEach(ev => {
+    const k = keyFor(ev.area); if (!k) return;
+    if (ev.date) {
+      const d = parseKey(ev.date);
+      if (weekKeys.has(ev.date) && d.getTime() + ev.start * 3600000 <= now.getTime()) map[k].events++;
+    } else if (ev.day < DOW_IDX || (ev.day === DOW_IDX && ev.start <= nowH)) {
+      map[k].events++;
+    }
+  });
+  Object.keys(map).forEach(k => { map[k].total = map[k].habits + map[k].tasks + map[k].events; });
+  return map;
+}
+function areaPretty(n) { const s = String(n || ''); return s.charAt(0) + s.slice(1).toLowerCase(); }
+function openEventForm(area) {
+  eventForm = { area: normArea(area) };
+  renderEventForm();
+}
+function renderEventForm() {
+  const overlay = $('#eventOverlay');
+  if (!overlay) return;
+  if (!eventForm) { overlay.hidden = true; overlay.innerHTML = ''; return; }
+  const area = eventForm.area || '';
+  const areas = wheelAreaNames();
+  const durs = [['0.5', '30 min'], ['0.75', '45 min'], ['1', '1 hour'], ['1.5', '1.5 hours'], ['2', '2 hours']];
+  overlay.innerHTML = `
+    <div class="onboard-box event-box">
+      <h2>Plan something</h2>
+      <p>${area ? `Add a Week event for <b>${esc(areaPretty(area))}</b>.` : 'Add an event to your Week.'}</p>
+      <label class="onboard-field">What?
+        <input id="evTitle" class="field" type="text" placeholder="e.g. Evening walk" autocomplete="off" />
+      </label>
+      <div class="event-row">
+        <label class="onboard-field">Area
+          <select id="evArea" class="field"><option value="">No area</option>${areas.map(n => `<option value="${esc(n)}"${normArea(n) === area ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
+        </label>
+        <label class="onboard-field">Date
+          <input id="evDate" class="field" type="date" value="${dateKey(TODAY)}" />
+        </label>
+      </div>
+      <div class="event-row">
+        <label class="onboard-field">Start time
+          <input id="evTime" class="field" type="time" value="${nextPlanTime()}" />
+        </label>
+        <label class="onboard-field">Length
+          <select id="evDur" class="field">${durs.map(([v, l]) => `<option value="${v}"${v === '1' ? ' selected' : ''}>${l}</option>`).join('')}</select>
+        </label>
+      </div>
+      <div class="onboard-actions">
+        <button class="btn btn--ghost" type="button" id="evCancel">Cancel</button>
+        <button class="btn btn--accent" type="button" id="evSave">Add event</button>
+      </div>
+    </div>`;
+  overlay.hidden = false;
+  $('#evCancel').onclick = () => { eventForm = null; renderEventForm(); };
+  $('#evSave').onclick = createEventFromForm;
+  const t = $('#evTitle');
+  if (t) t.focus();
+}
+function createEventFromForm() {
+  const title = ($('#evTitle') ? $('#evTitle').value : '').trim();
+  const area = $('#evArea') ? $('#evArea').value : '';
+  const dateStr = $('#evDate') ? $('#evDate').value : '';
+  const timeStr = $('#evTime') ? $('#evTime').value : '';
+  const dur = Number($('#evDur') ? $('#evDur').value : 1) || 1;
+  if (!title) { toast('Give the event a name.'); return; }
+  if (!dateStr) { toast('Pick a date for the event.'); return; }
+  if (!timeStr) { toast('Pick a start time.'); return; }
+  const [hh, mm] = timeStr.split(':').map(Number);
+  if (isNaN(hh) || isNaN(mm)) { toast('Pick a start time.'); return; }
+  const d = parseKey(dateStr);
+  const start = clamp(Math.round((hh + mm / 60) * 4) / 4, H0, H1 - 0.25);
+  const durFit = Math.min(dur, +(H1 - start).toFixed(2));
+  const ev = { id: uid(), day: (d.getDay() + 6) % 7, date: dateKey(d), start, dur: durFit, title, hot: false };
+  if (area) ev.area = area;
+  state.events.push(ev);
+  eventForm = null;
+  save(); renderEventForm(); renderWeek(); renderWheel();
+  toast(`Added <b>${esc(title)}</b> on ${DOW_SHORT[d.getDay()]} at ${fmtTime(start)}${area ? ` · ${esc(area)}` : ''}.`, 'Open Week', () => switchView('week'));
+}
+
 function renderWheel() {
-  const rows = state.wheel.map((w, i) => `
-    <div class="wheel-row">
-      <span class="wl-name editable" contenteditable="true" data-edit="wheel-name" data-i="${i}" title="Click to rename">${esc(w.name)}</span>
-      <span class="wl-val wl-val--now" data-wname="${i}">${w.cur}</span>
-      <span class="wl-slash">/10</span>
-      <input class="slider" type="range" min="0" max="10" step="1" value="${w.cur}" data-wheel="${i}" aria-label="${esc(w.name)} now" style="--fill:${(w.cur / 10 * 100).toFixed(1)}%">
-    </div>`).join('');
+  const activity = wheelActivity();
+  const rows = state.wheel.map((w, i) => {
+    const act = activity[w.name] || { habits: 0, tasks: 0, events: 0, total: 0 };
+    const low = w.cur <= 5 && act.total === 0;
+    const parts = [];
+    if (act.habits) parts.push(`${act.habits} habit${act.habits === 1 ? '' : 's'}`);
+    if (act.tasks) parts.push(`${act.tasks} task${act.tasks === 1 ? '' : 's'}`);
+    if (act.events) parts.push(`${act.events} event${act.events === 1 ? '' : 's'}`);
+    const breakdown = act.total ? parts.join(' · ') : 'No tagged activity this week';
+    return `
+    <div class="wheel-item ${low ? 'is-low' : ''}">
+      <div class="wheel-row">
+        <span class="wl-name editable" contenteditable="true" data-edit="wheel-name" data-i="${i}" title="Click to rename">${esc(w.name)}</span>
+        <span class="wl-val wl-val--now" data-wname="${i}">${w.cur}</span>
+        <span class="wl-slash">/10</span>
+        <input class="slider" type="range" min="0" max="10" step="1" value="${w.cur}" data-wheel="${i}" aria-label="${esc(w.name)} now" style="--fill:${(w.cur / 10 * 100).toFixed(1)}%">
+        <span class="wl-count" title="Tagged items completed this week"><b>${act.total}</b> done</span>
+      </div>
+      <div class="wheel-act">
+        <span class="wl-breakdown">${esc(breakdown)}</span>
+        ${low ? `<button class="btn btn--ghost wl-plan" type="button" data-action="wheel-plan" data-area="${esc(w.name)}">Plan something</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
 
   const curAvg = (sum(state.wheel.map(w => w.cur)) / state.wheel.length).toFixed(1);
 
@@ -1955,9 +2088,13 @@ function bindWheel() {
     if (note) note.textContent = (sum(state.wheel.map(w => w.cur)) / state.wheel.length).toFixed(1);
     save();
   });
+  view.addEventListener('change', e => {
+    if (e.target.closest('input[data-wheel]')) renderWheel();
+  });
   view.addEventListener('click', e => {
-    const el = e.target.closest('[data-action="wheel-goal"]');
+    const el = e.target.closest('[data-action]');
     if (!el) return;
+    if (el.dataset.action === 'wheel-plan') openEventForm(el.dataset.area);
   });
   view.addEventListener('focusout', e => {
     const el = e.target.closest ? e.target.closest('[data-edit="wheel-name"]') : null;
@@ -3015,12 +3152,18 @@ function init() {
   bindToday(); bindWeek(); bindY2027(); bindWheel(); bindSearch(); bindDocs();
   bindReview($('#view-today')); bindReview($('#view-stats'));
 
+  const evOverlay = $('#eventOverlay');
+  if (evOverlay) {
+    evOverlay.addEventListener('click', e => { if (e.target === evOverlay) { eventForm = null; renderEventForm(); } });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && eventForm) { eventForm = null; renderEventForm(); } });
+  }
+
   $('#resetBtn').addEventListener('click', () => {
     if (!confirm('Reset all planner data?')) return;
     try { localStorage.removeItem(KEY); } catch (e) {}
     state = defaultState();
     weekOffset = 0; weekScroll = null;
-    planFormOpen = false; goalForm = null; waterPrev = null; reviewOpenKey = null;
+    planFormOpen = false; goalForm = null; waterPrev = null; reviewOpenKey = null; eventForm = null; renderEventForm();
     save(); syncName();
     renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats();
     if (!state.onboarded) showOnboarding();

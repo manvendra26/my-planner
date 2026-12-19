@@ -585,6 +585,19 @@ textarea.field{resize:none;line-height:1.55}
 .wheel-row .wl-val--now{color:#fff}
 .wheel-row .wl-val--goal{color:var(--dim);font-size:13px}
 .wheel-row .wl-slash{color:rgba(255,255,255,.2);font-size:10px}
+.wheel-dial{gap:9px}
+.wheel-item{min-width:0}
+.wheel-item.is-low{padding:8px 10px;margin:-8px -10px;border-radius:12px;background:rgba(255,70,30,.12);border:1px solid rgba(255,120,70,.45)}
+.wheel-act{display:flex;align-items:center;gap:8px;margin-top:4px;min-height:0;font-size:10px;color:var(--dim)}
+.wl-breakdown{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wheel-item.is-low .wl-breakdown{color:#ffb89a}
+.wl-count{flex:0 0 auto;font-size:10px;color:var(--dim);white-space:nowrap}
+.wl-count b{color:var(--accent-2);font-family:var(--display);font-size:13px;font-weight:700}
+.wl-plan{padding:4px 10px;font-size:10.5px;flex:0 0 auto}
+.area-tag{font-size:8.5px;font-weight:700;letter-spacing:.05em;padding:1px 5px;border-radius:5px;border:1px solid rgba(255,160,100,.35);color:var(--accent-2);background:rgba(255,110,40,.1);white-space:nowrap;flex:0 0 auto}
+.event-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.event-row .onboard-field{margin-bottom:14px}
+.event-box p b{color:var(--accent-2)}
 input[type=range].slider{
   -webkit-appearance:none;appearance:none;flex:1;min-width:0;height:20px;background:transparent;cursor:pointer;
 }
@@ -711,6 +724,11 @@ input[type=range].slider::-moz-range-thumb{
 .todo-add #todoInput{flex:1 1 130px;min-width:0}
 .todo-add .todo-date{flex:0 0 116px;padding:6px 7px;font-size:11px;color-scheme:dark}
 .todo-add .todo-prio{flex:0 0 80px;padding:6px 6px;font-size:11px;color-scheme:dark}
+.todo-add .todo-area{flex:0 0 86px;padding:6px 6px;font-size:11px;color-scheme:dark}
+.habit-add{flex-wrap:wrap}
+.habit-add #habitInput{flex:1 1 110px;min-width:0}
+.habit-add .area-select{flex:0 0 86px;padding:6px 6px;font-size:11px;color-scheme:dark}
+@media (max-width:760px){.event-row{grid-template-columns:1fr;gap:0}}
 select.field option{background:#1a100c;color:var(--text)}
 .focus-strip{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:15px;padding:12px 15px;border-radius:18px;border:1px solid rgba(255,140,80,.32);background:linear-gradient(120deg,rgba(255,110,40,.14),rgba(26,16,12,.66));box-shadow:var(--shadow);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
 .focus-lead{display:flex;align-items:center;gap:9px;flex:0 0 auto}

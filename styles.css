@@ -1356,3 +1356,9 @@ html[data-theme="light"] .icon-btn.is-on{color:#c8571b;border-color:rgba(200,110
 .set-habit-input{flex:1;min-width:0}
 .set-section .onboard-cards{margin-top:8px}
 @media (max-width:520px){.settings-grid{grid-template-columns:1fr}}
+
+/* ============ Docs unit groups ============ */
+.proj-items .proj-group{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 2px;padding:4px 8px;border-radius:8px;background:rgba(255,110,40,.09);border:1px solid rgba(255,150,90,.22);font-family:var(--display);font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent-2)}
+.proj-items .proj-group:first-child{margin-top:0}
+.proj-items .proj-group em{font-style:normal;font-family:var(--body);font-size:10px;letter-spacing:0;color:var(--muted)}
+html[data-theme="light"] .proj-items .proj-group{background:rgba(255,130,60,.12);border-color:rgba(190,110,60,.28);color:#a8451a}

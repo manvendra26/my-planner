@@ -3321,6 +3321,8 @@ function findDate(text) {
   if (m) { const r = build(+m[1], mk(m[2]), m[3] ? +m[3] : yNow, !!m[3]); if (r) return r; }
   m = t.match(reMDY);
   if (m) { const r = build(+m[2], mk(m[1]), m[3] ? +m[3] : yNow, !!m[3]); if (r) return r; }
+  m = t.match(/(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})(?!\d)/);
+  if (m) { const r = build(+m[3], +m[2] - 1, +m[1], true); if (r) return r; }
   m = t.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
   if (m) { let y = +m[3]; if (y < 100) y += 2000; const r = build(+m[1], +m[2] - 1, y, true); if (r) return r; }
   return null;
@@ -3438,6 +3440,39 @@ function parseDocument(raw, fileName) {
   return { title, kind: isEvent ? 'event' : isSyllabus ? 'syllabus' : 'doc', due: findDate(text), items, snippet: text.replace(/[ \t]+/g, ' ').trim().slice(0, 4000) };
 }
 
+const UNIT_ITEM_RE = /^\s*((?:Unit|Chapter|Module|Part|Section|Semester|Paper|Topic|Lesson)\s+(?:[IVXLCDM]+|\d+))\s*[·:.\-–—]\s*(.+)$/i;
+function splitUnitItem(text) {
+  const m = String(text || '').match(UNIT_ITEM_RE);
+  return m ? { group: m[1], topic: m[2].trim() } : { group: '', topic: String(text || '').trim() };
+}
+function projectItemsHtml(p) {
+  const rowHtml = (it, i, label) => `<li class="${it.done ? 'is-done' : ''}">
+          <button class="todo-check" data-action="proj-toggle" data-id="${p.id}" data-i="${i}" aria-label="Toggle item">${icon('check')}</button>
+          <span class="todo-txt editable" contenteditable="true" data-edit="project-item" data-id="${p.id}" data-i="${i}">${esc(label)}</span>
+          <button class="todo-del" data-action="proj-item-del" data-id="${p.id}" data-i="${i}" aria-label="Delete item">${icon('trash')}</button>
+        </li>`;
+  if (!p.items.length) return `<li class="todo-empty">No items yet. Add one below.</li>`;
+  const entries = p.items.map((it, i) => ({ it, i, ...splitUnitItem(it.text) }));
+  const groups = [];
+  entries.forEach(en => { if (en.group && !groups.includes(en.group)) groups.push(en.group); });
+  const isStudy = p.kind === 'syllabus' || groups.length > 0;
+  if (!isStudy || !groups.length) return p.items.map((it, i) => rowHtml(it, i, it.text)).join('');
+  let out = '';
+  groups.forEach(g => {
+    const list = entries.filter(en => en.group === g);
+    const gDone = list.filter(en => en.it.done).length;
+    out += `<li class="proj-group"><span>${esc(g)}</span><em>${gDone}/${list.length}</em></li>`;
+    out += list.map(en => rowHtml(en.it, en.i, en.topic)).join('');
+  });
+  const rest = entries.filter(en => !en.group);
+  if (rest.length) {
+    const rDone = rest.filter(en => en.it.done).length;
+    out += `<li class="proj-group"><span>Other topics</span><em>${rDone}/${rest.length}</em></li>`;
+    out += rest.map(en => rowHtml(en.it, en.i, en.topic)).join('');
+  }
+  return out;
+}
+
 function projectCardHtml(p) {
   const total = p.items.length;
   const done = p.items.filter(i => i.done).length;
@@ -3462,13 +3497,7 @@ function projectCardHtml(p) {
         ${ringSvg(pct, 96, 8, 'rgba(255,255,255,.08)')}
         <div class="ring-in"><b>${pct}<em>%</em></b><small>done</small></div>
       </div>
-      <ul class="proj-items">
-        ${p.items.length ? p.items.map((it, i) => `<li class="${it.done ? 'is-done' : ''}">
-          <button class="todo-check" data-action="proj-toggle" data-id="${p.id}" data-i="${i}" aria-label="Toggle item">${icon('check')}</button>
-          <span class="todo-txt editable" contenteditable="true" data-edit="project-item" data-id="${p.id}" data-i="${i}">${esc(it.text)}</span>
-          <button class="todo-del" data-action="proj-item-del" data-id="${p.id}" data-i="${i}" aria-label="Delete item">${icon('trash')}</button>
-        </li>`).join('') : `<li class="todo-empty">No items yet. Add one below.</li>`}
-      </ul>
+      <ul class="proj-items">${projectItemsHtml(p)}</ul>
     </div>
     <div class="proj-add">
       <input class="field" id="projAdd-${p.id}" type="text" placeholder="Add a topic or task..." autocomplete="off" />
@@ -3644,11 +3673,16 @@ function bindDocs() {
       const open = p.items.filter(i => !i.done);
       if (!open.length) { toast('Everything in this planner is done.'); return; }
       let added = 0;
+      const hasDue = p.due && isDateKeyStr(p.due);
       open.forEach(i => {
-        if (!state.todos.some(t => t.text.toLowerCase() === i.text.toLowerCase())) { state.todos.push({ id: uid(), text: i.text, done: false }); added++; }
+        if (!state.todos.some(t => t.text.toLowerCase() === i.text.toLowerCase())) {
+          const nt = { id: uid(), text: i.text, done: false };
+          if (hasDue) nt.dueDate = p.due;
+          state.todos.push(nt); added++;
+        }
       });
       save();
-      toast(added ? `Added <b>${added}</b> ${added === 1 ? 'item' : 'items'} to The List.` : 'Those items are already on The List.', 'Open list', () => {
+      toast(added ? `Added <b>${added}</b> ${added === 1 ? 'item' : 'items'} to The List${hasDue ? `, due ${esc(longDate(parseKey(p.due)))}` : ''}.` : 'Those items are already on The List.', 'Open list', () => {
         switchView('today');
         setTimeout(() => { const c = $('#cardList'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 120);
       });
@@ -3686,7 +3720,14 @@ function bindDocs() {
       if (!txt) rerender = true; else if (p.title !== txt) { p.title = txt; changed = true; }
     } else if (el.dataset.edit === 'project-item') {
       const it = p.items[+el.dataset.i];
-      if (it) { if (!txt) { p.items.splice(+el.dataset.i, 1); rerender = true; } else if (it.text !== txt) { it.text = txt; changed = true; } }
+      if (it) {
+        if (!txt) { p.items.splice(+el.dataset.i, 1); rerender = true; }
+        else {
+          const cur = splitUnitItem(it.text);
+          const nextText = cur.group && !UNIT_ITEM_RE.test(txt) ? `${cur.group} · ${txt}` : txt;
+          if (it.text !== nextText) { it.text = nextText; changed = true; }
+        }
+      }
     }
     if (changed) save();
     if (rerender) { save(); renderDocs(); }

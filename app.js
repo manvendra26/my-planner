@@ -54,13 +54,19 @@ function icon(name, stroke = 1.9) {
 
 /* ---------- dates ---------- */
 const NOW = new Date();
-const TODAY = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate());
+let TODAY = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate());
 const DOW_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DOW_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const MON_TITLE = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MON_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const DOW_IDX = (TODAY.getDay() + 6) % 7; // Monday = 0 ... Sunday = 6
+let DOW_IDX = (TODAY.getDay() + 6) % 7; // Monday = 0 ... Sunday = 6
+function refreshToday() {
+  const n = new Date();
+  TODAY = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+  DOW_IDX = (TODAY.getDay() + 6) % 7;
+}
+function isDateKeyStr(k) { return typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && !isNaN(parseKey(k).getTime()); }
 const WEEK_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 const addDays = (d, n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; };
@@ -305,8 +311,8 @@ function demoState() {
 }
 
 /* ---------- daily history (schema v2) ---------- */
-const SCHEMA_VERSION = 4;
-function emptyDay() { return { water: 0, sleep: 0, move: 0, mood: null, habitsDone: [] }; }
+const SCHEMA_VERSION = 5;
+function emptyDay() { return { water: 0, sleep: 0, move: 0, read: 0, mood: null, habitsDone: [] }; }
 function getDay(dateOrKey) {
   const key = typeof dateOrKey === 'string' ? dateOrKey : dateKey(dateOrKey);
   const d = state.days && state.days[key];
@@ -318,6 +324,7 @@ function ensureDay(dateOrKey) {
   if (!state.days[key]) state.days[key] = emptyDay();
   const d = state.days[key];
   if (!Array.isArray(d.habitsDone)) d.habitsDone = [];
+  if (typeof d.read !== 'number' || !isFinite(d.read)) d.read = 0;
   return d;
 }
 function weekDates(ref) {
@@ -388,9 +395,10 @@ function migrate(saved) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(k)) return;
     const d = s.days[k] || {};
     norm[k] = {
-      water: +d.water || 0,
-      sleep: +d.sleep || 0,
-      move: +d.move || 0,
+      water: clamp(+d.water || 0, 0, 40),
+      sleep: clamp(+d.sleep || 0, 0, 24),
+      move: clamp(+d.move || 0, 0, 2000),
+      read: clamp(Math.round(+d.read || 0), 0, 10000),
       mood: d.mood == null ? null : +d.mood,
       habitsDone: Array.isArray(d.habitsDone) ? d.habitsDone.filter(Boolean) : []
     };
@@ -405,6 +413,15 @@ function migrate(saved) {
     if (typeof s.profilePin !== 'string') s.profilePin = '';
   }
   if (prevVer < 4 && !Array.isArray(s.sessions)) s.sessions = [];
+  if (prevVer < 5) {
+    const legacyPages = +((s.reading || {}).pages) || 0;
+    if (legacyPages > 0) {
+      const tk = dateKey(TODAY);
+      const cur = (s.days && s.days[tk]) || {};
+      s.days[tk] = Object.assign({}, cur, { read: Math.max(legacyPages, +(cur.read) || 0) });
+    }
+    if (s.reading && typeof s.reading === 'object') s.reading.pages = 0;
+  }
   s.schemaVersion = SCHEMA_VERSION;
   return s;
 }
@@ -676,7 +693,9 @@ function renderToday(focusSel) {
   const avgSleep = sleepLogged.length ? avg(sleepLogged) : 0;
   const movePct = Math.round(clamp(move / s.moveGoal, 0, 1) * 100);
   const moveDays = moveSeries.filter(m => m >= s.moveGoal && m > 0).length;
-  const readPct = s.reading.goal ? Math.round((s.reading.pages / s.reading.goal) * 100) : 0;
+  const readGoal = Math.max(1, +s.reading.goal || 20);
+  const pages = clamp(Math.round(+td.read || 0), 0, readGoal);
+  const readPct = Math.round((pages / readGoal) * 100);
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const waterAnim = waterPrev;
   waterPrev = null;
@@ -955,14 +974,14 @@ function renderToday(focusSel) {
       </div>
       <div class="book-title editable" contenteditable="true" data-edit="read-book" title="Click to edit the book">${esc(s.reading.book)}</div>
       <div class="book-author editable" contenteditable="true" data-edit="read-author" title="Click to edit the author">${esc(s.reading.author)}</div>
-      <div class="reading-val"><span class="num">${s.reading.pages}</span><span class="of">/<span class="editable" contenteditable="true" data-edit="read-goal" title="Click to change your daily page goal">${s.reading.goal}</span> pages</span></div>
+      <div class="reading-val"><span class="num">${pages}</span><span class="of">/<span class="editable" contenteditable="true" data-edit="read-goal" title="Click to change your daily page goal">${s.reading.goal}</span> pages</span></div>
       <div class="progress"><i style="width:${readPct}%"></i></div>
       <div class="reading-foot" style="margin-top:12px">
         <div class="reading-ctl">
-          <button class="step" data-action="read-minus" aria-label="One page less" ${s.reading.pages <= 0 ? 'disabled' : ''}>${icon('minus')}</button>
-          <button class="step step--accent" data-action="read-plus" aria-label="One page more" ${s.reading.pages >= s.reading.goal ? 'disabled' : ''}>${icon('plus')}</button>
+          <button class="step" data-action="read-minus" aria-label="One page less" ${pages <= 0 ? 'disabled' : ''}>${icon('minus')}</button>
+          <button class="step step--accent" data-action="read-plus" aria-label="One page more" ${pages >= readGoal ? 'disabled' : ''}>${icon('plus')}</button>
         </div>
-        <span class="reading-note">${s.reading.pages >= s.reading.goal ? 'Daily pages done ✓' : `About <b>${Math.max(1, (s.reading.goal - s.reading.pages) * 2)}</b> min left`}</span>
+        <span class="reading-note">${pages >= readGoal ? 'Daily pages done ✓' : `About <b>${Math.max(1, (readGoal - pages) * 2)}</b> min left`}</span>
       </div>
     </section>
 
@@ -1378,10 +1397,14 @@ function bindToday() {
         state.habits = state.habits.filter(x => x.id !== el.dataset.id);
         save(); renderToday(); break;
       }
-      case 'read-plus':
-        state.reading.pages = clamp(state.reading.pages + 1, 0, state.reading.goal); save(); renderToday(); break;
-      case 'read-minus':
-        state.reading.pages = clamp(state.reading.pages - 1, 0, state.reading.goal); save(); renderToday(); break;
+      case 'read-plus': {
+        const td = ensureDay(TODAY); const goal = Math.max(1, +state.reading.goal || 20);
+        td.read = clamp(Math.round(+td.read || 0) + 1, 0, goal); save(); renderToday(); break;
+      }
+      case 'read-minus': {
+        const td = ensureDay(TODAY); const goal = Math.max(1, +state.reading.goal || 20);
+        td.read = clamp(Math.round(+td.read || 0) - 1, 0, goal); save(); renderToday(); break;
+      }
       case 'mood':
         ensureDay(TODAY).mood = +el.dataset.i; save(); renderToday(); break;
       case 'top3': {
@@ -2333,6 +2356,86 @@ function renderWheel() {
   $('#view-wheel').innerHTML = html;
 }
 
+/* ---------- past day viewer ---------- */
+let dayViewKey = null;
+function closeDayOverlay() {
+  dayViewKey = null;
+  const ov = $('#dayOverlay');
+  if (ov) { ov.hidden = true; ov.innerHTML = ''; }
+}
+function openDayOverlay(key) {
+  if (!isDateKeyStr(key)) return;
+  const dt = parseKey(key);
+  if (dt > TODAY) return;
+  dayViewKey = key;
+  renderDayOverlay();
+  const ov = $('#dayOverlay');
+  if (ov) ov.hidden = false;
+}
+function renderDayOverlay() {
+  const ov = $('#dayOverlay');
+  if (!ov || !dayViewKey) return;
+  const key = dayViewKey;
+  const e = getDay(key) || emptyDay();
+  const dt = parseKey(key);
+  const todays = getDay(TODAY) || null;
+  const pagesGoal = Math.max(1, +state.reading.goal || 20);
+  const habits = state.habits || [];
+  const habitsDone = Array.isArray(e.habitsDone) ? e.habitsDone : [];
+  const ctl = (name, label, html) => `<div class="day-row"><span>${label}</span><div class="day-ctl">${html}</div></div>`;
+  ov.innerHTML = `
+  <div class="onboard-box event-box day-box">
+    <h2>${esc(longDate(dt))}</h2>
+    <p>${sameDay(dt, TODAY) ? 'Today. Adjust what you logged.' : 'Check or fix what you logged on this day.'}</p>
+    <div class="day-grid">
+      ${ctl('water', 'Water', `<button class="step" type="button" data-day="water-" ${(e.water || 0) <= 0 ? 'disabled' : ''}>${icon('minus')}</button><b>${+e.water || 0} glasses</b><button class="step" type="button" data-day="water+" ${(e.water || 0) >= Math.max(1, +state.waterGoal || 8) ? 'disabled' : ''}>${icon('plus')}</button>`)}
+      ${ctl('sleep', 'Sleep', `<button class="step" type="button" data-day="sleep-" ${(e.sleep || 0) <= 0 ? 'disabled' : ''}>${icon('minus')}</button><b>${(+e.sleep || 0).toFixed(1)} h</b><button class="step" type="button" data-day="sleep+" ${(e.sleep || 0) >= 12 ? 'disabled' : ''}>${icon('plus')}</button>`)}
+      ${ctl('move', 'Exercise', `<button class="step" type="button" data-day="move-" ${(e.move || 0) <= 0 ? 'disabled' : ''}>${icon('minus')}</button><b>${+e.move || 0} min</b><button class="step" type="button" data-day="move+" ${(e.move || 0) >= 600 ? 'disabled' : ''}>${icon('plus')}</button>`)}
+      ${ctl('read', 'Pages read', `<button class="step" type="button" data-day="read-" ${(e.read || 0) <= 0 ? 'disabled' : ''}>${icon('minus')}</button><b>${+e.read || 0} pages</b><button class="step" type="button" data-day="read+" ${(e.read || 0) >= pagesGoal ? 'disabled' : ''}>${icon('plus')}</button>`)}
+    </div>
+    <div class="day-sub">Mood</div>
+    <div class="mood-row">${MOODS.map((m, i) => `<button type="button" class="mood ${e.mood === i ? 'is-on' : ''}" data-day="mood" data-i="${i}" aria-label="${esc(m.l)}"><span class="face">${m.e}</span><span>${m.l}</span></button>`).join('')}</div>
+    <div class="day-sub">Habits</div>
+    <ul class="day-habits">${habits.length ? habits.map(h => `<li class="squad-trow ${habitsDone.includes(h.id) ? 'is-done' : ''}"><button class="todo-check" type="button" data-day="habit" data-id="${h.id}" aria-label="Toggle habit">${icon('check')}</button><span class="todo-txt">${esc(h.name)}</span></li>`).join('') : '<li class="todo-empty">No habits yet.</li>'}</ul>
+    <div class="onboard-actions"><button class="btn" type="button" id="dayDoneBtn">Done</button></div>
+  </div>`;
+}
+function editDayFromOverlay(el) {
+  if (!dayViewKey) return;
+  const key = dayViewKey;
+  const e = ensureDay(key);
+  const act = el.dataset.day;
+  if (act === 'water+') e.water = clamp((+e.water || 0) + 1, 0, Math.max(1, +state.waterGoal || 8));
+  else if (act === 'water-') e.water = clamp((+e.water || 0) - 1, 0, 40);
+  else if (act === 'sleep+') e.sleep = clamp(+((+e.sleep || 0) + 0.5).toFixed(1), 0, 12);
+  else if (act === 'sleep-') e.sleep = clamp(+((+e.sleep || 0) - 0.5).toFixed(1), 0, 12);
+  else if (act === 'move+') e.move = clamp((+e.move || 0) + 5, 0, 600);
+  else if (act === 'move-') e.move = clamp((+e.move || 0) - 5, 0, 600);
+  else if (act === 'read+') e.read = clamp((+e.read || 0) + 1, 0, Math.max(1, +state.reading.goal || 20));
+  else if (act === 'read-') e.read = clamp((+e.read || 0) - 1, 0, 10000);
+  else if (act === 'mood') e.mood = +el.dataset.i;
+  else if (act === 'habit') {
+    const id = el.dataset.id;
+    const at = e.habitsDone.indexOf(id);
+    if (at >= 0) e.habitsDone.splice(at, 1); else e.habitsDone.push(id);
+  } else return;
+  save();
+  renderDayOverlay(); renderToday(); renderWheel(); renderStats();
+}
+function bindDayOverlay() {
+  const ov = $('#dayOverlay');
+  if (!ov) return;
+  ov.addEventListener('click', e => {
+    if (e.target === ov) { closeDayOverlay(); return; }
+    if (e.target.closest('#dayDoneBtn')) { closeDayOverlay(); return; }
+    const el = e.target.closest('[data-day]');
+    if (el) editDayFromOverlay(el);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !ov.hidden) closeDayOverlay();
+  });
+}
+
 function bindWheel() {
   const view = $('#view-wheel');
   view.addEventListener('input', e => {
@@ -2355,6 +2458,8 @@ function bindWheel() {
     if (e.target.closest('input[data-wheel]')) renderWheel();
   });
   view.addEventListener('click', e => {
+    const cell = e.target.closest('.heat-cell[data-date]');
+    if (cell) { openDayOverlay(cell.dataset.date); return; }
     const el = e.target.closest('[data-action]');
     if (!el) return;
     if (el.dataset.action === 'wheel-plan') openEventForm(el.dataset.area);
@@ -3387,6 +3492,14 @@ function switchView(name) {
 let lastTickMin = new Date().getHours() * 60 + new Date().getMinutes();
 function tickClock() {
   const n = new Date();
+  if (dateKey(n) !== dateKey(TODAY)) {
+    refreshToday();
+    closeDayOverlay();
+    renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs();
+    if (typeof renderSquad === 'function') renderSquad();
+    lastTickMin = n.getHours() * 60 + n.getMinutes();
+    return;
+  }
   $('#clockTime').textContent = fmtClock(n);
   $('#clockDate').textContent = `${DOW_SHORT[n.getDay()]}, ${MON_TITLE[n.getMonth()]} ${n.getDate()}`;
   const mk = n.getHours() * 60 + n.getMinutes();
@@ -3560,7 +3673,7 @@ function init() {
   $$('.tab').forEach(t => t.addEventListener('click', () => switchView(t.dataset.view)));
   $('#brandHome').addEventListener('click', e => { e.preventDefault(); switchView('today'); });
 
-  bindToday(); bindWeek(); bindY2027(); bindWheel(); bindDocs();
+  bindToday(); bindWeek(); bindY2027(); bindWheel(); bindDocs(); bindDayOverlay();
   if (typeof bindSquad === 'function') bindSquad();
   if (typeof bindSessions === 'function') bindSessions();
   bindReview($('#view-today')); bindReview($('#view-stats'));

@@ -42,7 +42,10 @@ const ICONS = {
   chevR: '<path d="M9 5l7 7-7 7"/>',
   upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 002 2h12a2 2 0 002-2v-3"/>',
   download: '<path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/>',
-  file: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/>'
+  file: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/>',
+  users: '<path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>',
+  trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0z"/><path d="M7 6H4v1a3 3 0 003 3M17 6h3v1a3 3 0 01-3 3"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>'
 };
 function icon(name, stroke = 1.9) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -169,7 +172,7 @@ function defaultEvents() {
   ];
 }
 
-const ALL_CARDS = ['hero', 'brain', 'top3', 'plan', 'water', 'sleep', 'move', 'habits', 'reading', 'checkin', 'list', 'streaks', 'oneline', 'y2027'];
+const ALL_CARDS = ['hero', 'brain', 'top3', 'plan', 'water', 'sleep', 'move', 'habits', 'reading', 'checkin', 'list', 'streaks', 'oneline', 'y2027', 'squad'];
 
 function emptyState() {
   const s = {
@@ -194,6 +197,8 @@ function emptyState() {
     ],
     events: [],
     projects: [],
+    profilePin: '',
+    squads: [],
     visibleCards: ALL_CARDS.slice(),
     lastBackup: null,
     backupSnooze: null,
@@ -297,7 +302,7 @@ function demoState() {
 }
 
 /* ---------- daily history (schema v2) ---------- */
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 function emptyDay() { return { water: 0, sleep: 0, move: 0, mood: null, habitsDone: [] }; }
 function getDay(dateOrKey) {
   const key = typeof dateOrKey === 'string' ? dateOrKey : dateKey(dateOrKey);
@@ -364,6 +369,7 @@ function daysFromLegacy(s) {
 }
 function migrate(saved) {
   const s = Object.assign({}, saved || {});
+  const prevVer = +s.schemaVersion || 0;
   const hadDays = !!(saved && saved.days && typeof saved.days === 'object' && !Array.isArray(saved.days));
   if (!hadDays) s.days = {};
   const isLegacy = !(s.schemaVersion >= SCHEMA_VERSION) || !hadDays;
@@ -390,6 +396,11 @@ function migrate(saved) {
   if (!s.reviews || typeof s.reviews !== 'object' || Array.isArray(s.reviews)) s.reviews = {};
   if (Array.isArray(s.habits)) s.habits = s.habits.map(h => { const o = Object.assign({}, h); delete o.week; delete o.streak; return o; });
   ['waterWeek', 'sleepWeek', 'moveWeek', 'water', 'sleep', 'move', 'mood'].forEach(k => { delete s[k]; });
+  if (prevVer < 3) {
+    if (Array.isArray(s.visibleCards) && !s.visibleCards.includes('squad')) s.visibleCards.push('squad');
+    if (!Array.isArray(s.squads)) s.squads = [];
+    if (typeof s.profilePin !== 'string') s.profilePin = '';
+  }
   s.schemaVersion = SCHEMA_VERSION;
   return s;
 }
@@ -412,6 +423,8 @@ function hydrateState(saved, hadSaved) {
   if (!Array.isArray(s.plan)) s.plan = base.plan;
   if (!Array.isArray(s.wheel) || s.wheel.length !== 8) s.wheel = base.wheel;
   if (!Array.isArray(s.projects)) s.projects = [];
+  if (typeof s.profilePin !== 'string') s.profilePin = '';
+  s.squads = (typeof normalizeSquads === 'function') ? normalizeSquads(s.squads) : (Array.isArray(s.squads) ? s.squads : []);
   if (!s.reviews || typeof s.reviews !== 'object' || Array.isArray(s.reviews)) s.reviews = {};
   if (typeof s.lastBackup !== 'string') s.lastBackup = null;
   if (typeof s.backupSnooze !== 'string') s.backupSnooze = null;
@@ -483,10 +496,10 @@ function backupBarHtml() {
 }
 function validateImportState(obj) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, error: 'The file is not a planner backup.' };
-  const known = ['name', 'days', 'todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'wheel', 'y2027', 'reading', 'reviews', 'visibleCards', 'brainDump', 'brainChips', 'waterGoal', 'sleepGoal', 'moveGoal', 'projects', 'waterWeek', 'sleepWeek', 'moveWeek'];
+  const known = ['name', 'days', 'todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'wheel', 'y2027', 'reading', 'reviews', 'visibleCards', 'brainDump', 'brainChips', 'waterGoal', 'sleepGoal', 'moveGoal', 'projects', 'squads', 'profilePin', 'waterWeek', 'sleepWeek', 'moveWeek'];
   if (!known.some(k => k in obj)) return { ok: false, error: 'No planner fields found in this file.' };
   if ('schemaVersion' in obj && (typeof obj.schemaVersion !== 'number' || !isFinite(obj.schemaVersion) || obj.schemaVersion < 1)) return { ok: false, error: 'schemaVersion is not valid.' };
-  for (const k of ['todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'projects', 'brainChips']) {
+  for (const k of ['todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'projects', 'brainChips', 'squads']) {
     if (k in obj && !Array.isArray(obj[k])) return { ok: false, error: `"${k}" must be a list.` };
   }
   if ('days' in obj && (!obj.days || typeof obj.days !== 'object' || Array.isArray(obj.days))) return { ok: false, error: '"days" must be an object keyed by date.' };
@@ -530,7 +543,7 @@ function applyImportedState(parsed) {
   weekOffset = 0; weekScroll = null; planFormOpen = false; waterPrev = null; goalForm = null; eventForm = null; reviewOpenKey = null;
   renderEventForm();
   save(); syncName(); closeOnboarding(); closeImportOverlay();
-  renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs();
+  renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs(); renderSquad();
   toast('Backup imported.');
 }
 function handleImportText(text, fileName) {
@@ -1026,6 +1039,7 @@ function renderToday(focusSel) {
       <ul class="goal-mini">${goalsMini}</ul>
       <div class="countdown"><b>${dl.days}</b> days until ${dl.year} · open the year tab ${icon('arrow')}</div>
     </section>
+    ${typeof todaySquadHtml === 'function' ? todaySquadHtml() : ''}
   </div>`;
 
   const view = $('#view-today');
@@ -1312,6 +1326,7 @@ function bindToday() {
     const d = DOW_IDX;
     switch (el.dataset.action) {
       case 'backup-now': doExport(); break;
+      case 'squad-task': if (typeof toggleSquadTask === 'function') toggleSquadTask(el.dataset.id, el.dataset.sq); break;
       case 'backup-snooze': state.backupSnooze = dateKey(addDays(TODAY, 3)); save(); renderToday(); break;
       case 'water-plus': {
         const today = ensureDay(TODAY);
@@ -3348,7 +3363,7 @@ function bindDocs() {
    NAVIGATION / SEARCH / CLOCK / INIT
    ============================================================ */
 function switchView(name) {
-  if (!['today', 'week', 'y2027', 'wheel', 'stats', 'docs'].includes(name)) name = 'today';
+  if (!['today', 'week', 'y2027', 'wheel', 'squad', 'stats', 'docs'].includes(name)) name = 'today';
   currentView = name;
   $$('.tab').forEach(t => t.classList.toggle('is-active', t.dataset.view === name));
   $$('.view').forEach(v => v.classList.toggle('is-active', v.id === 'view-' + name));
@@ -3356,6 +3371,7 @@ function switchView(name) {
   if (name === 'week') renderWeek();
   if (name === 'y2027') renderY2027();
   if (name === 'wheel') renderWheel();
+  if (name === 'squad' && typeof renderSquad === 'function') renderSquad();
   if (name === 'stats') renderStats();
   if (name === 'docs') renderDocs();
   window.scrollTo({ top: 0, behavior: 'auto' });
@@ -3438,7 +3454,7 @@ function bindSearch() {
 const CARD_LABELS = {
   hero: 'Date and month progress', brain: 'Clear your head', top3: 'Top 3', plan: "Today's plan",
   water: 'Water', sleep: 'Sleep', move: 'Exercise', habits: 'Habits', reading: 'Reading',
-  checkin: 'Check-in', list: 'The list', streaks: 'Streaks', oneline: 'One line a day', y2027: '2027 goals'
+  checkin: 'Check-in', list: 'The list', streaks: 'Streaks', oneline: 'One line a day', y2027: '2027 goals', squad: 'Squad tasks'
 };
 
 function closeOnboarding() {
@@ -3517,6 +3533,7 @@ function init() {
   $('#brandHome').addEventListener('click', e => { e.preventDefault(); switchView('today'); });
 
   bindToday(); bindWeek(); bindY2027(); bindWheel(); bindDocs();
+  if (typeof bindSquad === 'function') bindSquad();
   bindReview($('#view-today')); bindReview($('#view-stats'));
 
   const evOverlay = $('#eventOverlay');
@@ -3534,7 +3551,7 @@ function init() {
     weekOffset = 0; weekScroll = null;
     planFormOpen = false; goalForm = null; waterPrev = null; reviewOpenKey = null; eventForm = null; renderEventForm();
     save(); syncName();
-    renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs();
+    renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs(); renderSquad();
     if (!state.onboarded) showOnboarding();
     const undoReset = () => {
       if (!snapshot) { toast('Could not undo the reset.'); return; }
@@ -3544,21 +3561,21 @@ function init() {
         state = hydrateState(migrate(old), true);
         weekOffset = 0; weekScroll = null;
         save(); syncName(); closeOnboarding();
-        renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs();
+        renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs(); renderSquad();
         toast('Reset undone. Your data is back.');
       } catch (err) { toast('Could not undo the reset.'); }
     };
     toast('Planner reset.', 'Undo', undoReset, 15000);
   });
 
-  renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats();
+  renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderSquad();
   if (!state.onboarded) showOnboarding();
   tickClock();
   setInterval(tickClock, 20000);
 
   // deep-link hash support (#week, #wheel, ...)
   const h = (location.hash || '').replace('#', '');
-  if (['today', 'week', 'y2027', 'wheel', 'stats', 'docs'].includes(h)) switchView(h);
+  if (['today', 'week', 'y2027', 'wheel', 'squad', 'stats', 'docs'].includes(h)) switchView(h);
 }
 
 init();

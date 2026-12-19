@@ -1346,3 +1346,13 @@ html[data-theme="light"] .ev-del-btn:hover{color:#8a1f0c}
 /* ============ Reminders ============ */
 .icon-btn.is-on{color:var(--accent-2);border-color:rgba(255,150,80,.55);background:rgba(255,110,40,.14)}
 html[data-theme="light"] .icon-btn.is-on{color:#c8571b;border-color:rgba(200,110,60,.5);background:rgba(255,140,70,.16)}
+
+/* ============ Settings ============ */
+.settings-box{max-width:560px;max-height:88vh;overflow-y:auto}
+.set-section{margin:14px 0 4px}
+.settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.set-habit-rows{display:flex;flex-direction:column;gap:6px;margin-bottom:8px}
+.set-habit-row{display:flex;align-items:center;gap:6px}
+.set-habit-input{flex:1;min-width:0}
+.set-section .onboard-cards{margin-top:8px}
+@media (max-width:520px){.settings-grid{grid-template-columns:1fr}}

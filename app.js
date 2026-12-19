@@ -47,7 +47,8 @@ const ICONS = {
   trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0z"/><path d="M7 6H4v1a3 3 0 003 3M17 6h3v1a3 3 0 01-3 3"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>',
   link: '<path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"/>',
-  bell: '<path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/>'
+  bell: '<path d="M18 8a6 6 0 00-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 01-3.4 0"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3h.1a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5h.1a1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9v.1a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>'
 };
 function icon(name, stroke = 1.9) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -3804,6 +3805,141 @@ function showOnboarding() {
   };
 }
 
+/* ---------- settings ---------- */
+let setHabitsDraft = [];
+function settingsHabitRowsHtml() {
+  return setHabitsDraft.map((h, i) => `<div class="set-habit-row">
+      <input class="field set-habit-input" type="text" data-si="${i}" value="${esc(h.name)}" placeholder="Habit name" maxlength="80" aria-label="Habit name" />
+      <button class="icon-ghost" type="button" data-set="habit-del" data-i="${i}" aria-label="Remove habit" title="Remove habit">${icon('trash')}</button>
+    </div>`).join('') || '<div class="todo-empty">No habits yet. Add one below.</div>';
+}
+function renderSettings() {
+  const ov = $('#settingsOverlay');
+  if (!ov) return;
+  const selected = new Set(state.visibleCards || ALL_CARDS);
+  const checks = ALL_CARDS.map(k => `
+    <label class="onboard-card">
+      <input type="checkbox" value="${k}" ${selected.has(k) ? 'checked' : ''} />
+      <span>${esc(CARD_LABELS[k] || k)}</span>
+    </label>`).join('');
+  ov.innerHTML = `
+    <div class="onboard-box settings-box">
+      <h2>Settings</h2>
+      <p>Change your name, goals, habits and Today cards.</p>
+      <div class="set-section">
+        <div class="day-sub">Your name</div>
+        <label class="onboard-field">Name
+          <input id="setName" class="field" type="text" value="${esc(state.name || '')}" placeholder="Your name" maxlength="40" autocomplete="off" />
+        </label>
+      </div>
+      <div class="set-section">
+        <div class="day-sub">Daily goals</div>
+        <div class="settings-grid">
+          <label class="onboard-field">Water (glasses a day)
+            <input id="setWaterGoal" class="field" type="number" min="1" max="20" step="1" value="${clamp(+state.waterGoal || 8, 1, 20)}" />
+          </label>
+          <label class="onboard-field">Sleep (hours a night)
+            <input id="setSleepGoal" class="field" type="number" min="0.5" max="12" step="0.5" value="${clamp(+state.sleepGoal || 8, 0.5, 12)}" />
+          </label>
+          <label class="onboard-field">Exercise (minutes a day)
+            <input id="setMoveGoal" class="field" type="number" min="1" max="600" step="5" value="${clamp(+state.moveGoal || 30, 1, 600)}" />
+          </label>
+          <label class="onboard-field">Reading (pages a day)
+            <input id="setReadGoal" class="field" type="number" min="1" max="500" step="1" value="${clamp(+((state.reading || {}).goal) || 20, 1, 500)}" />
+          </label>
+        </div>
+      </div>
+      <div class="set-section">
+        <div class="day-sub">Habits</div>
+        <div id="setHabitRows" class="set-habit-rows">${settingsHabitRowsHtml()}</div>
+        <div class="habit-add">
+          <input id="setHabitNew" class="field" type="text" placeholder="New habit..." maxlength="80" autocomplete="off" />
+          <button class="step step--accent" type="button" data-set="habit-add" aria-label="Add habit">${icon('plus')}</button>
+        </div>
+      </div>
+      <div class="set-section">
+        <div class="day-sub">Cards on Today</div>
+        <div class="onboard-cards">${checks}</div>
+      </div>
+      <div class="onboard-actions">
+        <button class="btn btn--accent" type="button" id="setSave">Save settings</button>
+        <button class="btn btn--ghost" type="button" id="setClose">Cancel</button>
+      </div>
+    </div>`;
+  ov.hidden = false;
+}
+function openSettings() {
+  setHabitsDraft = (state.habits || []).map(h => Object.assign({}, h));
+  renderSettings();
+}
+function closeSettings() {
+  const ov = $('#settingsOverlay');
+  if (ov) { ov.hidden = true; ov.innerHTML = ''; }
+  setHabitsDraft = [];
+}
+function collectSettingsHabitInputs() {
+  $$('#setHabitRows [data-si]').forEach(inp => {
+    const i = +inp.dataset.si;
+    if (setHabitsDraft[i]) setHabitsDraft[i].name = inp.value.trim();
+  });
+}
+function saveSettings() {
+  collectSettingsHabitInputs();
+  const name = $('#setName') ? $('#setName').value.trim() : '';
+  const checked = $$('#settingsOverlay input[type="checkbox"]:checked').map(i => i.value);
+  if (!checked.length) { toast('Keep at least one card on Today.'); return; }
+  state.name = name;
+  state.waterGoal = clamp(Math.round(+($('#setWaterGoal') || {}).value || 8), 1, 20);
+  state.sleepGoal = clamp(Math.round((+($('#setSleepGoal') || {}).value || 8) * 2) / 2, 0.5, 12);
+  state.moveGoal = clamp(Math.round(+($('#setMoveGoal') || {}).value || 30), 1, 600);
+  if (!state.reading || typeof state.reading !== 'object') state.reading = {};
+  state.reading.goal = clamp(Math.round(+($('#setReadGoal') || {}).value || 20), 1, 500);
+  const seen = new Set();
+  state.habits = setHabitsDraft.filter(h => h.name).map(h => {
+    let id = h.id;
+    if (!id || seen.has(id)) id = uid();
+    seen.add(id);
+    return Object.assign({}, h, { id, name: h.name });
+  });
+  state.visibleCards = checked;
+  save(); syncName();
+  closeSettings();
+  renderToday(); renderWeek(true); renderWheel(); renderStats();
+  toast('Settings saved.');
+}
+function bindSettings() {
+  const ov = $('#settingsOverlay');
+  if (!ov) return;
+  ov.addEventListener('click', e => {
+    if (e.target === ov) { closeSettings(); return; }
+    const el = e.target.closest('[data-set]');
+    if (!el) return;
+    const kind = el.dataset.set;
+    if (kind === 'habit-del') {
+      collectSettingsHabitInputs();
+      setHabitsDraft.splice(+el.dataset.i, 1);
+      const box = $('#setHabitRows'); if (box) box.innerHTML = settingsHabitRowsHtml();
+    } else if (kind === 'habit-add') {
+      collectSettingsHabitInputs();
+      const inp = $('#setHabitNew');
+      const nm = inp ? inp.value.trim() : '';
+      if (!nm) { if (inp) inp.focus(); return; }
+      setHabitsDraft.push({ id: uid(), name: nm });
+      if (inp) inp.value = '';
+      const box = $('#setHabitRows'); if (box) box.innerHTML = settingsHabitRowsHtml();
+      if (inp) inp.focus();
+    }
+  });
+  ov.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeSettings();
+    if (e.key === 'Enter' && e.target && e.target.id === 'setHabitNew') { e.preventDefault(); const b = ov.querySelector('[data-set="habit-add"]'); if (b) b.click(); }
+  });
+  document.addEventListener('click', e => {
+    if (e.target.closest('#setSave')) saveSettings();
+    else if (e.target.closest('#setClose')) closeSettings();
+  });
+}
+
 /* ---------- reminders (.ics export + in-app alerts) ---------- */
 function icsEscText(s) {
   return String(s || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1');
@@ -3995,6 +4131,8 @@ function init() {
   syncName();
   $$('[data-ico]').forEach(el => { el.innerHTML = icon(el.dataset.ico); });
   $('#resetBtn').innerHTML = icon('reset');
+  if ($('#settingsBtn')) { $('#settingsBtn').innerHTML = icon('gear'); $('#settingsBtn').addEventListener('click', openSettings); }
+  bindSettings();
   updateRemindBtn();
   if ($('#remindBtn')) $('#remindBtn').addEventListener('click', toggleReminders);
   if ($('#themeBtn')) $('#themeBtn').addEventListener('click', toggleTheme);

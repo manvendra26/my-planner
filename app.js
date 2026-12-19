@@ -2812,29 +2812,85 @@ async function extractPdf(file) {
   const buf = await file.arrayBuffer();
   const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
   let out = '';
-  const max = Math.min(pdf.numPages, 12);
+  const max = Math.min(pdf.numPages, 40);
   for (let p = 1; p <= max; p++) {
     const page = await pdf.getPage(p);
     const tc = await page.getTextContent();
-    let lastY = null, line = '';
-    const flush = () => { if (line.trim()) out += line.trim() + '\n'; line = ''; };
-    tc.items.forEach(it => {
-      const y = it.transform ? Math.round(it.transform[5]) : null;
-      if (lastY !== null && y !== null && Math.abs(y - lastY) > 2) { flush(); lastY = null; }
-      line += (it.str || '') + ' ';
-      if (it.str) lastY = y;
-      if (it.hasEOL) { flush(); lastY = null; }
+    const rows = [];
+    (tc.items || []).forEach(it => {
+      const str = String(it.str || '');
+      if (!str.trim()) return;
+      const tr = it.transform || [1, 0, 0, 1, 0, 0];
+      const x = tr[4], y = tr[5];
+      const size = Math.max(Math.abs(tr[3]) || 0, Math.abs(tr[0]) || 0, 6);
+      let row = null;
+      for (let r = 0; r < rows.length; r++) {
+        if (Math.abs(rows[r].y - y) <= Math.max(2, size * 0.35)) { row = rows[r]; break; }
+      }
+      if (!row) { row = { y, parts: [] }; rows.push(row); }
+      row.parts.push({ x, w: Number(it.width) || 0, s: str });
+      if (row.parts.length === 1) row.y = y;
     });
-    flush();
+    rows.sort((a, b) => b.y - a.y);
+    rows.forEach(r => {
+      r.parts.sort((a, b) => a.x - b.x);
+      let line = '', prevEnd = null;
+      r.parts.forEach((part, idx) => {
+        const gap = prevEnd === null ? 0 : part.x - prevEnd;
+        if (idx > 0 && gap > Math.max(1.2, 0.12 * Math.max(part.s.length, 1)) && line && !/\s$/.test(line) && !/^\s/.test(part.s)) line += ' ';
+        line += part.s;
+        prevEnd = part.x + part.w;
+      });
+      const txt = line.replace(/[ \t]+/g, ' ').trim();
+      if (txt) out += txt + '\n';
+    });
+    out += '\n';
   }
   if (out.replace(/\s+/g, '').length < 20) throw new Error('This PDF has no text layer. Upload a screenshot or photo of the page instead.');
   return out;
 }
 
+function prepImageForOcr(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      try {
+        const nw = img.naturalWidth || img.width, nh = img.naturalHeight || img.height;
+        if (!nw || !nh) throw new Error('image');
+        let scale = clamp(1800 / nw, 1, 2.5);
+        if (nw * scale > 2600) scale = 2600 / nw;
+        const w = Math.round(nw * scale), h = Math.round(nh * scale);
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        try {
+          const data = ctx.getImageData(0, 0, w, h);
+          const px = data.data;
+          for (let i = 0; i < px.length; i += 4) {
+            let g = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+            g = g < 120 ? Math.max(0, g - 18) : Math.min(255, g + 18);
+            px[i] = px[i + 1] = px[i + 2] = g;
+          }
+          ctx.putImageData(data, 0, 0);
+        } catch (err) { /* keep the plain copy if pixel access is blocked */ }
+        URL.revokeObjectURL(url);
+        if (c.toBlob) c.toBlob(blob => blob ? resolve(blob) : reject(new Error('image')), 'image/png');
+        else reject(new Error('image'));
+      } catch (err) { URL.revokeObjectURL(url); reject(err); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image')); };
+    img.src = url;
+  });
+}
+
 async function ocrImage(file) {
   await loadScript(LIB_SRC.tess);
   if (!window.Tesseract) throw new Error('The image reader did not load.');
-  const res = await window.Tesseract.recognize(file, 'eng');
+  let src = file;
+  try { src = await prepImageForOcr(file); } catch (e) { src = file; }
+  const res = await window.Tesseract.recognize(src, 'eng');
   return (res && res.data && res.data.text) || '';
 }
 
@@ -2877,53 +2933,108 @@ function cleanTitleFromFile(name) {
   return t.replace(/\b\w/g, c => c.toUpperCase()).slice(0, 60);
 }
 
-function parseDocument(raw, fileName) {
-  const text = String(raw || '').replace(/\r/g, '')
-    .replace(/(\s)(?=(?:unit|chapter|module|part|section|semester|paper|topic|lesson)\s*[-:.)]*\s*(?:[ivxlcdm]+|\d+)\b)/gi, '\n');
-  const lines = text.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  const low = (text + ' ' + fileName).toLowerCase();
-  const isEvent = /wedding|shaadi|marriage|invitation|reception|engagement|sangeet|mehendi|haldi|birthday|anniversary|party|ceremony|function/.test(low);
-  const isSyllabus = /syllabus|semester|course|subject|unit\s*[-:]?\s*[ivx\d]|chapter\s*\d|module\s*\d/.test(low);
-  const headRe = /^(unit|chapter|module|part|section|semester|paper|topic|lesson)\s*([ivxlcdm]+|\d+)?\s*[-:.)]*\s*(.*)$/i;
-  const found = [];
-  for (let i = 0; i < lines.length; i++) {
-    const l = lines[i];
-    const m = l.match(headRe);
-    if (!m) continue;
-    let rest = (m[3] || '').trim();
-    if (!rest && lines[i + 1] && !headRe.test(lines[i + 1]) && lines[i + 1].length <= 70) rest = lines[i + 1];
-    const base = l.replace(/[\s:\-]+$/, '');
-    const label = (base + (rest && base.indexOf(rest) === -1 ? ': ' + rest : '')).replace(/\s+/g, ' ').trim();
-    if (label.length >= 3) found.push(label.slice(0, 90));
+const HEAD_WORD_RE = /^(unit|chapter|module|part|section|semester|paper|topic|lesson)\b\s*[-–—:.)]*\s*([ivxlcdm]+|\d+)?\s*[-–—:.)]*\s*(.*)$/i;
+const HEAD_LABEL = { unit: 'Unit', chapter: 'Chapter', module: 'Module', part: 'Part', section: 'Section', semester: 'Semester', paper: 'Paper', topic: 'Topic', lesson: 'Lesson' };
+const DOC_NOISE_RE = /^(page\s*\d+(\s*(of|\/)\s*\d+)?|\d+\s*[\/|]\s*\d+|https?:\/\/\S+|www\.\S+)$/i;
+const DOC_BOILER_RE = /^(syllabus|contents?|topics?|index|course\s+(?:title|code|objectives?|outcomes?|description|structure)|credit(?:s)?|total\s+(?:marks|credits|hours)|marks|hours|references?|text\s*books?|recommended\s+books?|prescribed\s+books?|evaluation|assessment|attendance|examination|pattern)\b[\s:.–-]*\d*\s*$/i;
+function cleanOcrLine(l) {
+  return String(l || '')
+    .replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"')
+    .replace(/\|/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s\-–—•*·▪◦●○■□>]+/, '')
+    .trim();
+}
+function splitTopicLine(l) {
+  let s = String(l || '').trim();
+  if (/\b\d{1,2}[.)]\s*[A-Za-z]/.test(s) && s.length > 20) {
+    s = s.split(/(?=\b\d{1,2}[.)]\s*[A-Za-z])/).map(x => x.replace(/^\d{1,2}[.)]\s*/, '').trim()).filter(x => x.length >= 3).join(' | ');
+  } else {
+    s = s.replace(/^\d{1,2}[.)]\s*/, '');
   }
-  if (found.length < 2) {
-    lines.forEach(l => {
-      const m = l.match(/^(?:\d{1,2}[.)]|[-\u2022*\u25aa\u25cf])\s+(.{3,90})$/);
-      if (m) found.push(m[1].trim());
+  return s.split(/\s*\|\s*/).map(x => x.trim()).filter(Boolean);
+}
+function parseDocument(raw, fileName) {
+  const rawText = String(raw || '').replace(/\r/g, '').replace(/\u00a0/g, ' ');
+  const text = rawText.replace(/(\s)(?=(?:unit|chapter|module|part|section|semester|paper|topic|lesson)\b\s*[-–—:.)]*\s*(?:[ivxlcdm]+\d*|\d+)\b)/gi, '\n');
+  const lines = text.split('\n').map(cleanOcrLine).filter(Boolean);
+  const work = lines.filter(l => !DOC_NOISE_RE.test(l) && !DOC_BOILER_RE.test(l));
+  const low = (text + ' ' + fileName).toLowerCase();
+  const isSyllabus = /syllabus|semester|course|subject|unit\s*[-:]?\s*[ivx\d]|chapter\s*\d|module\s*\d/.test(low);
+  const isEvent = !isSyllabus && /wedding|shaadi|marriage|invitation|reception|engagement|sangeet|mehendi|haldi|birthday|anniversary|ceremony|(?:birthday|dinner|house|pool)\s+party/.test(low);
+
+  /* 1. Find headings, then collect the topics under each heading. */
+  const heads = [];
+  work.forEach((l, i) => {
+    const m = l.match(HEAD_WORD_RE);
+    if (!m) return;
+    const rest = (m[3] || '').trim();
+    if (!m[2] && !rest) return;
+    if (!m[2] && rest.length > 70) return;
+    if (/^of\b/i.test(rest)) return;
+    const base = l.replace(/[\s:–—.\-]+$/, '');
+    const label = (base + (rest && base.toLowerCase().indexOf(rest.toLowerCase()) === -1 ? ': ' + rest : '')).replace(/\s+/g, ' ').trim();
+    if (label.length < 3) return;
+    const tag = m[2] ? `${HEAD_LABEL[m[1].toLowerCase()] || 'Unit'} ${m[2]}` : (HEAD_LABEL[m[1].toLowerCase()] || 'Unit');
+    heads.push({ idx: i, label: label.slice(0, 90), tag, plain: !rest || base.toLowerCase() === rest.toLowerCase() });
+  });
+  const fromHeads = [];
+  if (heads.length) {
+    heads.forEach((h, k) => {
+      const end = k + 1 < heads.length ? heads[k + 1].idx : work.length;
+      const topics = [];
+      const seen = {};
+      for (let i = h.idx + 1; i < end; i++) {
+        const l = work[i];
+        if (!/[a-z]/i.test(l) || l.length < 3) continue;
+        if (l.toLowerCase() === h.tag.toLowerCase()) continue;
+        if (DOC_NOISE_RE.test(l) || DOC_BOILER_RE.test(l)) continue;
+        splitTopicLine(l).forEach(tp => {
+          if (tp.length < 3 || tp.length > 130) return;
+          const key = tp.toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (!key || seen[key]) return;
+          seen[key] = 1;
+          topics.push(tp);
+        });
+      }
+      if (topics.length) {
+        topics.forEach(tp => fromHeads.push(`${h.tag} · ${tp}`));
+      } else if (h.label.length >= 3) {
+        fromHeads.push(h.label);
+      }
     });
   }
-  let items = found;
+
+  /* 2. Fall back to bullets, numbered lines or plain lines. */
+  const bulleted = [];
+  work.forEach(l => {
+    const m = l.match(/^(?:\d{1,2}[.)]|[-–—•*▪◦●])\s+(.{3,110})$/);
+    if (m) bulleted.push(m[1].trim());
+  });
+  const loose = [];
+  work.forEach(l => { if (l.length >= 4 && l.length <= 90) loose.push(l); });
+
+  let items = fromHeads.length >= 2 ? fromHeads : bulleted.length >= 2 ? bulleted : loose.length >= 2 ? loose : fromHeads;
   if (isEvent && items.length < 2) {
     items = ['RSVP to the invitation', 'Pick the outfit', 'Buy a gift', 'Plan the travel', 'Confirm the date and venue'];
-  } else if (items.length < 2) {
-    const loose = [];
-    lines.forEach(l => { if (l.length >= 4 && l.length <= 70 && !/^(page|http|www)/i.test(l)) loose.push(l); });
-    if (loose.length >= 2) items = loose;
   }
   const seen = {};
   items = items.filter(x => {
-    const k = x.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const k = String(x).toLowerCase().replace(/[^a-z0-9]/g, '');
     if (!k || seen[k]) return false;
     seen[k] = 1;
     return true;
-  }).slice(0, 24);
+  }).slice(0, 80);
   let title = '';
   if (isEvent) {
-    const line = lines.find(l => /wedding|shaadi|marriage|reception|engagement|birthday|anniversary|invitation/i.test(l) && l.length <= 70);
+    const line = lines.find(l => /wedding|shaadi|marriage|reception|engagement|birthday|anniversary|invitation|ceremony/i.test(l) && l.length <= 70);
     if (line) title = line.replace(/^[^\w]+/, '').slice(0, 60);
   }
   if (!title) title = cleanTitleFromFile(fileName);
-  if (!title && lines.length) title = lines[0].slice(0, 60);
+  if (!title && lines.length) {
+    const first = lines.find(l => l.length >= 4 && !/^(syllabus|contents?|index|page\s*\d+)$/i.test(l));
+    title = (first || lines[0]).slice(0, 60);
+  }
   if (!title) title = isEvent ? 'Event plan' : 'New planner';
   return { title, kind: isEvent ? 'event' : isSyllabus ? 'syllabus' : 'doc', due: findDate(text), items, snippet: text.replace(/[ \t]+/g, ' ').trim().slice(0, 4000) };
 }

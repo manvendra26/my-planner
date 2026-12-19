@@ -706,6 +706,7 @@ function renderToday(focusSel) {
   const waterAnim = waterPrev;
   waterPrev = null;
   const openTodos = s.todos.filter(x => !x.done).length;
+  const doneTodos = s.todos.filter(x => x.done).length;
   const mood = MOODS[moodIdx] || MOODS[3];
   const word = (s.y2027.word || '').trim() || '—';
   const dl = daysLeftToYear();
@@ -1027,7 +1028,7 @@ function renderToday(focusSel) {
         <select id="todoArea" class="field todo-area" aria-label="Wheel area" title="Wheel area (optional)">${areaOptions('')}</select>
         <button class="step step--accent" data-action="todo-add" aria-label="Add todo">${icon('plus')}</button>
       </div>
-      <div class="todo-foot"><span>Small things, out of your head.</span><b>${openTodos} open</b></div>
+      <div class="todo-foot"><span>Small things, out of your head.</span>${doneTodos ? `<button class="todo-clear" data-action="todo-clear-done" type="button">Clear ${doneTodos} done</button>` : ''}<b>${openTodos} open</b></div>
     </section>
 
     <!-- STREAKS -->
@@ -1108,6 +1109,7 @@ function todoRowHtml(x) {
       <button class="todo-check" data-action="todo-toggle" data-id="${x.id}" aria-label="Toggle todo">${icon('check')}</button>
       <span class="todo-txt editable" contenteditable="true" data-edit="todo" data-id="${x.id}">${esc(x.text)}</span>
       <span class="todo-tags">${todoTagHtml(x)}</span>
+      <button class="todo-edit" data-action="todo-edit" data-id="${x.id}" aria-label="Edit task" title="Edit task">${icon('pen')}</button>
       <button class="todo-del" data-action="todo-del" data-id="${x.id}" aria-label="Delete todo">${icon('trash')}</button>
     </li>`;
 }
@@ -1439,6 +1441,8 @@ function bindToday() {
       case 'todo-del': {
         state.todos = state.todos.filter(x => x.id !== el.dataset.id); save(); renderToday(); break;
       }
+      case 'todo-edit': openEditTodo(el.dataset.id); break;
+      case 'todo-clear-done': clearDoneTodos(); break;
       case 'streak': logStreak(el.dataset.id); break;
       case 'streak-plus': { const st = state.streaks.find(x => x.id === el.dataset.id); if (st) { st.days = clamp(st.days + 1, 0, 9999); save(); renderToday(); } break; }
       case 'streak-minus': { const st = state.streaks.find(x => x.id === el.dataset.id); if (st) { st.days = clamp(st.days - 1, 0, 9999); save(); renderToday(); } break; }
@@ -1671,6 +1675,26 @@ function onEventClick(id) {
     time: decToTime(ev.start), dur: String(ev.dur || 1), prio: '', title: ev.title || '', fromWheel: false
   };
   renderEventForm();
+}
+
+function openEditTodo(id) {
+  const t = state.todos.find(x => x.id === id);
+  if (!t) return;
+  if (t.deadline) { onDeadlineClick(id); return; }
+  eventForm = {
+    mode: 'edit', editId: id, kind: 'task', area: t.area || '', date: t.dueDate || '', time: '',
+    dur: '1', prio: t.priority || '', title: t.text || '', fromWheel: false
+  };
+  renderEventForm();
+}
+function clearDoneTodos() {
+  const removed = state.todos.filter(x => x.done);
+  if (!removed.length) return;
+  state.todos = state.todos.filter(x => !x.done);
+  save(); renderToday();
+  toast(`Cleared ${removed.length} finished ${removed.length === 1 ? 'task' : 'tasks'}.`, 'Undo', () => {
+    state.todos = state.todos.concat(removed); save(); renderToday();
+  });
 }
 
 function onDeadlineClick(id) {
@@ -2200,7 +2224,7 @@ function renderEventForm() {
       </div>`;
   const isEdit = f.mode === 'edit';
   const saveLabel = isEdit ? 'Save' : kind === 'task' ? 'Add task' : kind === 'deadline' ? 'Add deadline' : 'Add event';
-  const heading = isEdit ? (kind === 'deadline' ? 'Edit deadline' : 'Edit event') : f.fromWheel ? 'Plan something' : kind === 'task' ? 'New task' : kind === 'deadline' ? 'New deadline' : 'New event';
+  const heading = isEdit ? (kind === 'task' ? 'Edit task' : kind === 'deadline' ? 'Edit deadline' : 'Edit event') : f.fromWheel ? 'Plan something' : kind === 'task' ? 'New task' : kind === 'deadline' ? 'New deadline' : 'New event';
   const placeholder = kind === 'task' ? 'e.g. Pay electricity bill' : kind === 'deadline' ? 'e.g. Submit project report' : 'e.g. Evening walk';
   const tabsHtml = isEdit ? '' : `<div class="kind-tabs" role="tablist" aria-label="Item type">
         ${kindBtn('event', 'Event')}${kindBtn('task', 'Task')}${kindBtn('deadline', 'Deadline')}
@@ -2279,6 +2303,18 @@ function createEventFromForm() {
     const dateStr = f.date || '';
     const timeStr = f.time || '';
     if (!title) { toast('Give it a name.'); return; }
+    if (kind === 'task') {
+      const t = state.todos.find(x => x.id === f.editId);
+      if (!t) { eventForm = null; renderEventForm(); return; }
+      if (dateStr && isNaN(parseKey(dateStr).getTime())) { toast('That due date is not valid.'); return; }
+      t.text = title;
+      if (dateStr) t.dueDate = dateKey(parseKey(dateStr)); else delete t.dueDate;
+      if (f.prio) t.priority = f.prio; else delete t.priority;
+      if (area) t.area = area; else delete t.area;
+      save(); eventForm = null; renderEventForm(); renderToday(); renderWeek(); renderWheel();
+      toast('Task saved.');
+      return;
+    }
     if (!dateStr || isNaN(parseKey(dateStr).getTime())) { toast('Pick a date.'); return; }
     const d = parseKey(dateStr);
     if (kind === 'deadline') {

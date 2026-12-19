@@ -1335,3 +1335,10 @@ html[data-theme="light"] .heat-scale i:nth-child(5){background:linear-gradient(1
 .ev-del-btn:hover{color:#ffb8a6;border-color:rgba(240,120,90,.7);background:rgba(255,70,40,.12)}
 html[data-theme="light"] .ev-del-btn{color:#a02a12}
 html[data-theme="light"] .ev-del-btn:hover{color:#8a1f0c}
+
+/* ============ Task edit + clear done ============ */
+.todo-edit{opacity:.5;color:var(--dim);border:0;background:transparent;padding:2px;display:grid;place-items:center;transition:.18s;flex:0 0 auto}
+.todo-edit:hover{opacity:1;color:var(--accent-2)}
+.todo-edit svg{width:12px;height:12px}
+.todo-clear{border:0;background:transparent;color:var(--muted);font:inherit;font-size:10.5px;cursor:pointer;padding:3px 7px;border-radius:7px;white-space:nowrap}
+.todo-clear:hover{color:var(--text);background:rgba(255,120,60,.1)}

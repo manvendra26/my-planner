@@ -1329,3 +1329,9 @@ html[data-theme="light"] .heat-scale i:nth-child(5){background:linear-gradient(1
 .day-habits .todo-check{background:transparent}
 .day-habits .squad-trow.is-done .todo-check{background:linear-gradient(135deg,#ff9a3d,#ff4d12);border-color:transparent;color:#1c0c05}
 @media (max-width:520px){.day-grid{grid-template-columns:1fr}}
+
+/* ============ Event/deadline edit popup ============ */
+.ev-del-btn{margin-right:auto;color:#ff9a80;border-color:rgba(220,100,70,.45)}
+.ev-del-btn:hover{color:#ffb8a6;border-color:rgba(240,120,90,.7);background:rgba(255,70,40,.12)}
+html[data-theme="light"] .ev-del-btn{color:#a02a12}
+html[data-theme="light"] .ev-del-btn:hover{color:#8a1f0c}

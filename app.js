@@ -81,6 +81,12 @@ function fmtTime(dec) {
   const hh = h % 12 === 0 ? 12 : h % 12;
   return `${hh}:${pad(m)} ${ap}`;
 }
+function decToTime(dec) {
+  let h = Math.floor(dec), m = Math.round((dec - h) * 60);
+  if (m === 60) { h += 1; m = 0; }
+  h = clamp(h, 0, 23);
+  return pad(h) + ':' + pad(m);
+}
 function fmtClock(d) {
   const h = d.getHours() % 12 || 12;
   return `${h}:${pad(d.getMinutes())} ${d.getHours() < 12 ? 'am' : 'pm'}`;
@@ -1582,7 +1588,7 @@ function renderWeek(resetScroll) {
   <div class="page-head">
     <div>
       <h2>Your <em>week</em></h2>
-      <p>Click an empty slot to add an event, task or deadline. Drag an event to a new slot, or tap it to move it one day ahead. ${thisWeek ? 'Today is highlighted.' : 'You are viewing another week.'}</p>
+      <p>Click an empty slot to add an event, task or deadline. Drag an event to a new slot, or tap an event or deadline to edit or delete it. ${thisWeek ? 'Today is highlighted.' : 'You are viewing another week.'}</p>
     </div>
     <span class="spacer"></span>
     <div class="week-nav">
@@ -1660,37 +1666,21 @@ function onEventClick(id) {
   if (!ev) return;
   const ws = addDays(weekStart(TODAY), weekOffset * 7);
   const day = ev.date ? parseKey(ev.date) : addDays(ws, ev.day);
-  toast(`<b>${esc(ev.title)}</b> · ${DOW_SHORT[day.getDay()]} ${fmtTime(ev.start)}${ev.area ? ` · ${esc(ev.area)}` : ''}`, 'Move +1 day', () => {
-    const oldDay = ev.day, oldDate = ev.date;
-    if (ev.date) {
-      const nd = addDays(parseKey(ev.date), 1);
-      ev.date = dateKey(nd);
-      ev.day = (nd.getDay() + 6) % 7;
-    } else {
-      ev.day = (ev.day + 1) % 7;
-    }
-    save(); renderWeek();
-    const nd = ev.date ? parseKey(ev.date) : addDays(ws, ev.day);
-    toast(`Moved to ${DOW_SHORT[nd.getDay()]}, ${fmtTime(ev.start)}`, 'Undo', () => {
-      ev.day = oldDay;
-      if (oldDate === undefined) delete ev.date; else ev.date = oldDate;
-      save(); renderWeek();
-    });
-  });
+  eventForm = {
+    mode: 'edit', editId: id, kind: 'event', area: ev.area || '', date: ev.date || dateKey(day),
+    time: decToTime(ev.start), dur: String(ev.dur || 1), prio: '', title: ev.title || '', fromWheel: false
+  };
+  renderEventForm();
 }
 
 function onDeadlineClick(id) {
   const t = state.todos.find(x => x.id === id);
   if (!t) return;
-  const d = t.dueDate ? parseKey(t.dueDate) : TODAY;
-  toast(`<b>Deadline: ${esc(t.text)}</b> · ${DOW_SHORT[d.getDay()]} ${d.getDate()} ${MON_TITLE[d.getMonth()]} · ${fmtHM(t.dueTime)}`, 'Mark done', () => {
-    t.done = true;
-    save(); renderWeek(); renderToday(); renderWheel();
-    toast(`Deadline done: <b>${esc(t.text)}</b>.`, 'Undo', () => {
-      t.done = false;
-      save(); renderWeek(); renderToday(); renderWheel();
-    });
-  });
+  eventForm = {
+    mode: 'edit', editId: id, kind: 'deadline', area: t.area || '', date: t.dueDate || dateKey(TODAY),
+    time: t.dueTime || '', dur: '1', prio: t.priority || '', title: t.text || '', fromWheel: false
+  };
+  renderEventForm();
 }
 
 function bindWeek() {
@@ -2208,15 +2198,19 @@ function renderEventForm() {
           ${prioSelect}
         </label>
       </div>`;
-  const saveLabel = kind === 'task' ? 'Add task' : kind === 'deadline' ? 'Add deadline' : 'Add event';
-  const heading = f.fromWheel ? 'Plan something' : kind === 'task' ? 'New task' : kind === 'deadline' ? 'New deadline' : 'New event';
+  const isEdit = f.mode === 'edit';
+  const saveLabel = isEdit ? 'Save' : kind === 'task' ? 'Add task' : kind === 'deadline' ? 'Add deadline' : 'Add event';
+  const heading = isEdit ? (kind === 'deadline' ? 'Edit deadline' : 'Edit event') : f.fromWheel ? 'Plan something' : kind === 'task' ? 'New task' : kind === 'deadline' ? 'New deadline' : 'New event';
   const placeholder = kind === 'task' ? 'e.g. Pay electricity bill' : kind === 'deadline' ? 'e.g. Submit project report' : 'e.g. Evening walk';
+  const tabsHtml = isEdit ? '' : `<div class="kind-tabs" role="tablist" aria-label="Item type">
+        ${kindBtn('event', 'Event')}${kindBtn('task', 'Task')}${kindBtn('deadline', 'Deadline')}
+      </div>`;
+  const deleteBtn = isEdit ? `<button class="btn btn--ghost ev-del-btn" type="button" id="evDelete">${icon('trash')} Delete</button>` : '';
+  const doneBtn = isEdit && kind === 'deadline' ? `<button class="btn btn--ghost" type="button" id="evDone">Mark done</button>` : '';
   overlay.innerHTML = `
     <div class="onboard-box event-box">
       <h2>${heading}</h2>
-      <div class="kind-tabs" role="tablist" aria-label="Item type">
-        ${kindBtn('event', 'Event')}${kindBtn('task', 'Task')}${kindBtn('deadline', 'Deadline')}
-      </div>
+      ${tabsHtml}
       <p>${hint}${area ? ` Area: <b>${esc(areaPretty(area))}</b>.` : ''}</p>
       <label class="onboard-field">What?
         <input id="evTitle" class="field" type="text" value="${esc(f.title || '')}" placeholder="${placeholder}" autocomplete="off" />
@@ -2224,6 +2218,8 @@ function renderEventForm() {
       ${mainRow}
       ${timeRow}
       <div class="onboard-actions">
+        ${deleteBtn}
+        ${doneBtn}
         <button class="btn btn--ghost" type="button" id="evCancel">Cancel</button>
         <button class="btn btn--accent" type="button" id="evSave">${saveLabel}</button>
       </div>
@@ -2233,6 +2229,8 @@ function renderEventForm() {
   $$('.kind-tab', overlay).forEach(b => { b.onclick = () => { captureEventForm(); eventForm.kind = b.dataset.kind; renderEventForm(); }; });
   $('#evCancel').onclick = () => { eventForm = null; renderEventForm(); };
   $('#evSave').onclick = createEventFromForm;
+  if ($('#evDelete')) $('#evDelete').onclick = deleteEventFromForm;
+  if ($('#evDone')) $('#evDone').onclick = markDeadlineDoneFromForm;
   const t = $('#evTitle');
   if (t) {
     t.focus();
@@ -2240,11 +2238,81 @@ function renderEventForm() {
     try { t.setSelectionRange(n, n); } catch (err) { /* no text cursor */ }
   }
 }
+function deleteEventFromForm() {
+  if (!eventForm || eventForm.mode !== 'edit') return;
+  const f = eventForm;
+  if (f.kind === 'deadline') {
+    const t = state.todos.find(x => x.id === f.editId);
+    if (!t) { eventForm = null; renderEventForm(); return; }
+    if (!confirm('Delete this deadline?')) return;
+    state.todos = state.todos.filter(x => x.id !== f.editId);
+    save(); eventForm = null; renderEventForm(); renderWeek(); renderToday(); renderWheel();
+    toast('Deadline deleted.');
+    return;
+  }
+  const ev = state.events.find(e => e.id === f.editId);
+  if (!ev) { eventForm = null; renderEventForm(); return; }
+  if (!confirm('Delete this event?')) return;
+  state.events = state.events.filter(e => e.id !== f.editId);
+  save(); eventForm = null; renderEventForm(); renderWeek(); renderWheel();
+  toast('Event deleted.');
+}
+function markDeadlineDoneFromForm() {
+  if (!eventForm || eventForm.mode !== 'edit' || eventForm.kind !== 'deadline') return;
+  const t = state.todos.find(x => x.id === eventForm.editId);
+  if (!t) { eventForm = null; renderEventForm(); return; }
+  t.done = true;
+  save(); eventForm = null; renderEventForm(); renderWeek(); renderToday(); renderWheel();
+  toast(`Deadline done: <b>${esc(t.text)}</b>.`, 'Undo', () => {
+    t.done = false;
+    save(); renderWeek(); renderToday(); renderWheel();
+  });
+}
 function createEventFromForm() {
   if (!eventForm) return;
   captureEventForm();
   const f = eventForm;
   const kind = f.kind || 'event';
+  if (f.mode === 'edit') {
+    const title = String(f.title || '').trim();
+    const area = String(f.area || '').trim();
+    const dateStr = f.date || '';
+    const timeStr = f.time || '';
+    if (!title) { toast('Give it a name.'); return; }
+    if (!dateStr || isNaN(parseKey(dateStr).getTime())) { toast('Pick a date.'); return; }
+    const d = parseKey(dateStr);
+    if (kind === 'deadline') {
+      const t = state.todos.find(x => x.id === f.editId);
+      if (!t) { eventForm = null; renderEventForm(); return; }
+      const parts = timeStr.split(':').map(Number);
+      if (!timeStr || isNaN(parts[0]) || isNaN(parts[1])) { toast('Pick a due time.'); return; }
+      t.text = title;
+      t.dueDate = dateKey(d);
+      t.dueTime = pad(clamp(parts[0], 0, 23)) + ':' + pad(clamp(parts[1], 0, 59));
+      if (f.prio) t.priority = f.prio; else delete t.priority;
+      if (area) t.area = area; else delete t.area;
+      delete t.deadlineDone;
+      save(); eventForm = null; renderEventForm(); renderWeek(); renderToday(); renderWheel();
+      toast(`Deadline saved for ${DOW_SHORT[d.getDay()]} ${d.getDate()} ${MON_TITLE[d.getMonth()]}.`);
+      return;
+    }
+    const ev = state.events.find(e => e.id === f.editId);
+    if (!ev) { eventForm = null; renderEventForm(); return; }
+    if (!timeStr) { toast('Pick a start time.'); return; }
+    const [hh, mm] = timeStr.split(':').map(Number);
+    if (isNaN(hh) || isNaN(mm)) { toast('Pick a start time.'); return; }
+    const start = clamp(Math.round((hh + mm / 60) * 4) / 4, H0, H1 - 0.25);
+    const dur = Number(f.dur || 1) || 1;
+    ev.title = title;
+    ev.date = dateKey(d);
+    ev.day = (d.getDay() + 6) % 7;
+    ev.start = start;
+    ev.dur = Math.min(dur, +(H1 - start).toFixed(2));
+    if (area) ev.area = area; else delete ev.area;
+    save(); eventForm = null; renderEventForm(); renderWeek(); renderWheel();
+    toast(`Event saved: <b>${esc(title)}</b> on ${DOW_SHORT[d.getDay()]} at ${fmtTime(start)}.`);
+    return;
+  }
   const title = String(f.title || '').trim();
   const area = String(f.area || '').trim();
   const dateStr = f.date || '';

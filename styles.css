@@ -1132,3 +1132,41 @@ select.field option{background:#1a100c;color:var(--text)}
 .squad-ended{color:#ffd38a}
 @media (max-width:1240px){.squad-grid{grid-template-columns:1fr;gap:16px}}
 @media (max-width:760px){.squad-form-grid{grid-template-columns:1fr}.award-grid{grid-template-columns:1fr}.squad-paste-row{flex-direction:column}}
+
+/* ============ Group sessions ============ */
+.gs-section{margin-top:30px}
+.gs-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.gs-head h3{font-family:var(--display);font-size:22px;letter-spacing:.08em;text-transform:uppercase;margin:0;color:#f4e6dc}
+.gs-head h3 em{font-style:normal;color:var(--accent-2)}
+.gs-head p{margin:5px 0 0;font-size:12px;color:var(--muted);max-width:720px;line-height:1.5}
+.gs-warn{margin-top:10px;font-size:11px;color:#ffd7b8;background:rgba(255,170,70,.09);border:1px solid rgba(255,165,85,.32);border-radius:10px;padding:8px 11px;line-height:1.5}
+.gs-sub-gap{margin-top:18px}
+.gs-task-add{margin-top:10px}
+.gs-task-add .field{padding:7px 10px;font-size:12px;border-radius:10px}
+.gs-bullet{width:6px;height:6px;border-radius:2px;background:var(--accent-2);flex:0 0 auto;transform:rotate(45deg);margin:0 3px}
+.gs-host-tasks .icon-ghost{flex:0 0 auto;opacity:.75}
+.gs-student{border-bottom:1px solid rgba(255,220,200,.06);padding-bottom:6px;margin-bottom:6px}
+.gs-student:last-child{border-bottom:0;margin-bottom:0;padding-bottom:0}
+.gs-note-btn{grid-column:1/-1;justify-self:start;padding:5px 11px;font-size:10.5px;margin-top:2px}
+.gs-note-box{margin:0 8px 10px;padding:10px;border-radius:12px;border:1px solid rgba(255,160,80,.3);background:rgba(255,170,70,.06)}
+.gs-note-box .field{width:100%;margin-bottom:8px}
+.gs-note-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.gs-note-actions .squad-hint{margin:0;flex:1;min-width:180px}
+.gs-note-code{margin:0 8px 10px}
+.gs-notes{margin-top:16px}
+.gs-note{padding:9px 11px;border-radius:12px;border:1px solid rgba(255,160,80,.3);background:rgba(255,170,70,.08);margin-bottom:8px}
+.gs-note-head{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:var(--muted);margin-bottom:4px}
+.gs-note-head b{color:#ffd9b0}
+.gs-note p{margin:0;font-size:12px;line-height:1.5;color:#fff3e8;white-space:pre-wrap;overflow-wrap:anywhere}
+.gs-my{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:rgba(255,110,40,.08);border:1px solid rgba(255,140,80,.3);margin-bottom:12px}
+.gs-my-score .num{font-size:30px;color:#fff3e8}
+.gs-my-score small{font-size:10px;color:var(--dim);margin-left:3px}
+.gs-my-bits{font-size:11px;color:var(--muted)}
+.gs-sent{margin-top:16px}
+.gs-sent-row{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:10px;background:rgba(20,12,9,.28);margin-bottom:6px}
+.gs-sent-info{flex:1;min-width:0;font-size:11px}
+.gs-sent-info b{color:#ffd9b0}
+.gs-sent-info span{color:var(--dim);margin-left:6px;font-size:10px}
+.gs-sent-info p{margin:3px 0 0;color:var(--muted);font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}
+.gs-mini{padding:5px 9px;font-size:10px}
+@media (max-width:760px){.gs-head{align-items:flex-start}.gs-note-actions{justify-content:flex-start}}

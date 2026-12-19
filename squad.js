@@ -136,8 +136,10 @@ function applyUpdateTokens(text) {
   tokens.forEach(tok => {
     const u = parseUpdateToken(tok);
     if (!u) { res.invalid++; return; }
-    const sq = (state.squads || []).find(s => s.key === u.q);
+    let sq = (state.squads || []).find(s => s.key === u.q);
+    if (!sq && typeof findSessionByKey === 'function') sq = findSessionByKey(u.q);
     if (!sq) { res.unknown++; return; }
+    if (!sq.members || typeof sq.members !== 'object') sq.members = {};
     const cur = sq.members[u.p];
     if (cur && cur.u && u.u && u.u <= cur.u) { res.old++; return; }
     const isNew = !cur || cur.u == null;
@@ -234,7 +236,7 @@ function squadMembers(sq) {
 /* ---------- scoring & awards ---------- */
 function memberStats(member, sq) {
   const dates = squadDates(sq);
-  const met = new Set(sq.metrics || []);
+  const met = new Set(sq.metrics || sq.goals || []);
   const g = member.g || [8, 30, 8];
   const wg = +g[0] || 0, mg = +g[1] || 0, sg = +g[2] || 0;
   const days = member.d || {};
@@ -367,24 +369,27 @@ function activeSquadTasks() {
   return out;
 }
 function todaySquadHtml() {
-  const items = activeSquadTasks();
+  const items = activeSquadTasks().map(x => ({ task: x.task, done: x.done, tag: x.sq.name, action: 'squad-task', groupId: x.sq.id }));
+  if (typeof activeSessionTasks === 'function') {
+    activeSessionTasks().forEach(x => items.push({ task: x.task, done: x.done, tag: x.session.title, action: 'gs-task', groupId: x.session.id }));
+  }
   if (!items.length) return '';
   const open = items.filter(x => !x.done).length;
   const rows = items.map(x => `
       <li class="squad-trow ${x.done ? 'is-done' : ''}">
-        <button class="todo-check" data-action="squad-task" data-id="${x.task.id}" data-sq="${x.sq.id}" aria-label="Toggle squad task">${icon('check')}</button>
+        <button class="todo-check" data-action="${x.action}" data-id="${x.task.id}" data-sq="${x.groupId}" aria-label="Toggle group task">${icon('check')}</button>
         <span class="todo-txt">${esc(x.task.text)}</span>
-        <span class="area-tag">${esc(x.sq.name)}</span>
+        <span class="area-tag">${esc(x.tag)}</span>
       </li>`).join('');
   return `
     <section class="card a-squad" data-card="squad" id="cardSquad">
       <div class="card-head">
         <span class="chip">${icon('users')}</span>
-        <span class="card-title">Squad tasks</span>
+        <span class="card-title">Group tasks</span>
         <span class="head-note"><b>${open}</b> open</span>
       </div>
       <ul class="squad-tlist">${rows}</ul>
-      <div class="squad-tfoot">Shared with your squad. Tick a task here to update your progress.</div>
+      <div class="squad-tfoot">Shared with your squad or session. Tick a task here to update your progress.</div>
     </section>`;
 }
 function toggleSquadTask(taskId, squadId) {
@@ -589,7 +594,8 @@ function renderSquad() {
   ${joinFormHtml()}
   <div class="squad-list">
     ${squads.length ? squads.map(squadCardHtml).join('') : `<div class="card docs-empty">${icon('users')}<p>No squads yet. Create one, share the invite code with friends, and start the competition.</p></div>`}
-  </div>`;
+  </div>
+  ${typeof sessionsSectionHtml === 'function' ? sessionsSectionHtml() : ''}`;
   view.innerHTML = html;
 }
 

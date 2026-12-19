@@ -45,7 +45,8 @@ const ICONS = {
   file: '<path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/>',
   users: '<path d="M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/>',
   trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0z"/><path d="M7 6H4v1a3 3 0 003 3M17 6h3v1a3 3 0 01-3 3"/>',
-  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>'
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/>',
+  link: '<path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"/>'
 };
 function icon(name, stroke = 1.9) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -199,6 +200,7 @@ function emptyState() {
     projects: [],
     profilePin: '',
     squads: [],
+    sessions: [],
     visibleCards: ALL_CARDS.slice(),
     lastBackup: null,
     backupSnooze: null,
@@ -302,7 +304,7 @@ function demoState() {
 }
 
 /* ---------- daily history (schema v2) ---------- */
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 function emptyDay() { return { water: 0, sleep: 0, move: 0, mood: null, habitsDone: [] }; }
 function getDay(dateOrKey) {
   const key = typeof dateOrKey === 'string' ? dateOrKey : dateKey(dateOrKey);
@@ -401,6 +403,7 @@ function migrate(saved) {
     if (!Array.isArray(s.squads)) s.squads = [];
     if (typeof s.profilePin !== 'string') s.profilePin = '';
   }
+  if (prevVer < 4 && !Array.isArray(s.sessions)) s.sessions = [];
   s.schemaVersion = SCHEMA_VERSION;
   return s;
 }
@@ -425,6 +428,7 @@ function hydrateState(saved, hadSaved) {
   if (!Array.isArray(s.projects)) s.projects = [];
   if (typeof s.profilePin !== 'string') s.profilePin = '';
   s.squads = (typeof normalizeSquads === 'function') ? normalizeSquads(s.squads) : (Array.isArray(s.squads) ? s.squads : []);
+  s.sessions = (typeof normalizeSessions === 'function') ? normalizeSessions(s.sessions) : (Array.isArray(s.sessions) ? s.sessions : []);
   if (!s.reviews || typeof s.reviews !== 'object' || Array.isArray(s.reviews)) s.reviews = {};
   if (typeof s.lastBackup !== 'string') s.lastBackup = null;
   if (typeof s.backupSnooze !== 'string') s.backupSnooze = null;
@@ -496,10 +500,10 @@ function backupBarHtml() {
 }
 function validateImportState(obj) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, error: 'The file is not a planner backup.' };
-  const known = ['name', 'days', 'todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'wheel', 'y2027', 'reading', 'reviews', 'visibleCards', 'brainDump', 'brainChips', 'waterGoal', 'sleepGoal', 'moveGoal', 'projects', 'squads', 'profilePin', 'waterWeek', 'sleepWeek', 'moveWeek'];
+  const known = ['name', 'days', 'todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'wheel', 'y2027', 'reading', 'reviews', 'visibleCards', 'brainDump', 'brainChips', 'waterGoal', 'sleepGoal', 'moveGoal', 'projects', 'squads', 'sessions', 'profilePin', 'waterWeek', 'sleepWeek', 'moveWeek'];
   if (!known.some(k => k in obj)) return { ok: false, error: 'No planner fields found in this file.' };
   if ('schemaVersion' in obj && (typeof obj.schemaVersion !== 'number' || !isFinite(obj.schemaVersion) || obj.schemaVersion < 1)) return { ok: false, error: 'schemaVersion is not valid.' };
-  for (const k of ['todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'projects', 'brainChips', 'squads']) {
+  for (const k of ['todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'projects', 'brainChips', 'squads', 'sessions']) {
     if (k in obj && !Array.isArray(obj[k])) return { ok: false, error: `"${k}" must be a list.` };
   }
   if ('days' in obj && (!obj.days || typeof obj.days !== 'object' || Array.isArray(obj.days))) return { ok: false, error: '"days" must be an object keyed by date.' };
@@ -1327,6 +1331,7 @@ function bindToday() {
     switch (el.dataset.action) {
       case 'backup-now': doExport(); break;
       case 'squad-task': if (typeof toggleSquadTask === 'function') toggleSquadTask(el.dataset.id, el.dataset.sq); break;
+      case 'gs-task': if (typeof toggleSessionTask === 'function') toggleSessionTask(el.dataset.id, el.dataset.sq); break;
       case 'backup-snooze': state.backupSnooze = dateKey(addDays(TODAY, 3)); save(); renderToday(); break;
       case 'water-plus': {
         const today = ensureDay(TODAY);
@@ -3454,7 +3459,7 @@ function bindSearch() {
 const CARD_LABELS = {
   hero: 'Date and month progress', brain: 'Clear your head', top3: 'Top 3', plan: "Today's plan",
   water: 'Water', sleep: 'Sleep', move: 'Exercise', habits: 'Habits', reading: 'Reading',
-  checkin: 'Check-in', list: 'The list', streaks: 'Streaks', oneline: 'One line a day', y2027: '2027 goals', squad: 'Squad tasks'
+  checkin: 'Check-in', list: 'The list', streaks: 'Streaks', oneline: 'One line a day', y2027: '2027 goals', squad: 'Group tasks'
 };
 
 function closeOnboarding() {
@@ -3534,6 +3539,7 @@ function init() {
 
   bindToday(); bindWeek(); bindY2027(); bindWheel(); bindDocs();
   if (typeof bindSquad === 'function') bindSquad();
+  if (typeof bindSessions === 'function') bindSessions();
   bindReview($('#view-today')); bindReview($('#view-stats'));
 
   const evOverlay = $('#eventOverlay');

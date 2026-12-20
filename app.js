@@ -813,7 +813,7 @@ function applyImportedState(parsed) {
   const s = hydrateState(migrated, true);
   s.onboarded = true;
   state = s;
-  weekOffset = 0; weekScroll = null; planFormOpen = false; waterPrev = null; goalForm = null; eventForm = null; reviewOpenKey = null;
+  weekOffset = 0; weekScroll = null; planFormOpen = false; waterPrev = null; movePrev = null; goalForm = null; eventForm = null; reviewOpenKey = null;
   renderEventForm();
   save(); syncName(); applyTheme(); closeOnboarding(); closeImportOverlay();
   renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs(); renderSquad();
@@ -834,6 +834,7 @@ let weekScroll = null;
 let currentView = 'today';
 let planFormOpen = false;
 let waterPrev = null;
+let movePrev = null;
 let goalForm = null;
 let eventForm = null;
 
@@ -906,6 +907,54 @@ function waterGlass(count, goal, animPrev) {
   </svg>`;
 }
 
+function bicepArm(move, goal, animPrev) {
+  const g = Math.max(1, +goal || 1);
+  const ratio = clamp(move / g, 0, 1);
+  const prevRatio = animPrev == null ? ratio : clamp(animPrev / g, 0, 1);
+  const changed = animPrev != null && animPrev !== move;
+  const rising = changed && move > animPrev;
+  const armBase = 0.86 + ratio * 0.30;
+  const armFrom = 0.86 + prevRatio * 0.30;
+  const armOver = armBase + 0.08;
+  const bicepBase = 0.72 + ratio * 0.55;
+  const bicepFrom = 0.72 + prevRatio * 0.55;
+  const bicepOver = bicepBase + 0.09;
+  const complete = ratio >= 1;
+  const cls = 'arm-svg' + (rising ? ' is-pump' : '') + (complete ? ' is-goal' : '');
+  const fx = rising ? `
+    <circle class="arm-ring" cx="54" cy="58" r="36"/>
+    <g class="arm-sparks">
+      <line class="arm-spark s1" x1="90" y1="46" x2="101" y2="40"/>
+      <line class="arm-spark s2" x1="22" y1="44" x2="11" y2="38"/>
+      <line class="arm-spark s3" x1="84" y1="24" x2="94" y2="14"/>
+    </g>` : '';
+  return `<div class="arm-wrap">
+  <svg class="${cls}" viewBox="0 0 110 105" aria-hidden="true" style="--arm-scale:${armBase.toFixed(3)};--arm-from:${armFrom.toFixed(3)};--arm-over:${armOver.toFixed(3)};--bicep-scale:${bicepBase.toFixed(3)};--bicep-from:${bicepFrom.toFixed(3)};--bicep-over:${bicepOver.toFixed(3)}">
+    <defs>
+      <linearGradient id="armGrad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" style="stop-color:var(--accent-3)"/><stop offset=".5" style="stop-color:var(--accent-2)"/><stop offset="1" style="stop-color:var(--accent)"/>
+      </linearGradient>
+      <linearGradient id="armShade" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/>
+      </linearGradient>
+    </defs>
+    <g class="arm-pose">
+      <path d="M23 80 H74" fill="none" stroke="url(#armGrad)" stroke-width="27" stroke-linecap="round"/>
+      <path d="M78 76 L58 32" fill="none" stroke="url(#armGrad)" stroke-width="21" stroke-linecap="round"/>
+      <circle cx="53" cy="22" r="13.5" fill="url(#armGrad)"/>
+      <g class="arm-bicep">
+        <ellipse cx="47" cy="59" rx="18" ry="12.5" fill="url(#armGrad)" transform="rotate(-14 47 59)"/>
+        <path d="M36 52 q9 -7 19 -3" fill="none" stroke="rgba(255,255,255,.38)" stroke-width="3" stroke-linecap="round"/>
+      </g>
+      <path d="M26 73 L70 72" fill="none" stroke="rgba(255,255,255,.24)" stroke-width="4.5" stroke-linecap="round"/>
+      <path d="M76 68 L61 36" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="4" stroke-linecap="round"/>
+      <path d="M46 19 q7 -5 14 0" fill="none" stroke="rgba(255,255,255,.3)" stroke-width="2.5" stroke-linecap="round"/>
+      ${fx}
+    </g>
+  </svg>
+</div>`;
+}
+
 function smoothPath(pts) {
   if (pts.length < 2) return '';
   let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
@@ -950,6 +999,8 @@ function renderToday(focusSel) {
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const waterAnim = waterPrev;
   waterPrev = null;
+  const moveAnim = movePrev;
+  movePrev = null;
   const openTodos = s.todos.filter(x => !x.done).length;
   const doneTodos = s.todos.filter(x => x.done).length;
   const mood = MOODS[moodIdx] || MOODS[3];
@@ -1188,12 +1239,11 @@ function renderToday(focusSel) {
         <span class="head-note">${moveDays} of 7 days</span>
       </div>
       <div class="move-body">
-        <div class="move-ring">
-          ${ringSvg(movePct, 92, 8, 'rgba(255,255,255,.08)')}
-          <div class="in"><b>${move}</b><small>min</small></div>
-        </div>
+        ${bicepArm(move, s.moveGoal, moveAnim)}
         <div class="move-meta">
-          <div class="goal">Goal <b style="color:var(--accent-2)">${s.moveGoal} min</b> a day.<br>${move >= s.moveGoal ? 'Goal hit. Nice work.' : `${s.moveGoal - move} min to go.`}</div>
+          <div class="move-count"><span class="num">${move}</span><span class="of">/ ${s.moveGoal} min</span></div>
+          <div class="progress move-progress"><i style="width:${movePct}%"></i></div>
+          <div class="goal">Goal <b style="color:var(--accent-2)">${s.moveGoal} min</b> a day. ${move >= s.moveGoal ? 'Goal hit. Nice work.' : `${s.moveGoal - move} min to go.`}</div>
           <div class="move-ctl">
             <button class="pill" data-action="move-plus" data-n="5" ${move >= 600 ? 'disabled' : ''}>${icon('plus')} 5 min</button>
             <button class="pill" data-action="move-plus" data-n="1" ${move >= 600 ? 'disabled' : ''}>${icon('plus')} 1</button>
@@ -1636,7 +1686,10 @@ function bindToday() {
       }
       case 'move-plus': {
         const today = ensureDay(TODAY);
-        today.move = clamp(today.move + (+el.dataset.n || 1), 0, 600); save(); renderToday(); break;
+        const prev = today.move;
+        today.move = clamp(today.move + (+el.dataset.n || 1), 0, 600);
+        movePrev = prev;
+        save(); renderToday(); break;
       }
       case 'habit': {
         const h = state.habits.find(x => x.id === el.dataset.id); if (!h) break;
@@ -4831,7 +4884,7 @@ function init() {
     try { localStorage.removeItem(KEY); } catch (e) {}
     state = defaultState();
     weekOffset = 0; weekScroll = null;
-    planFormOpen = false; goalForm = null; waterPrev = null; reviewOpenKey = null; eventForm = null; renderEventForm();
+    planFormOpen = false; goalForm = null; waterPrev = null; movePrev = null; reviewOpenKey = null; eventForm = null; renderEventForm();
     save(); syncName(); applyTheme();
     renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs(); renderSquad();
     if (!state.onboarded) showOnboarding();

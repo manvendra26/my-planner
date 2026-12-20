@@ -1,13 +1,13 @@
 /* Service worker for offline planner. Bump CACHE when app files change. */
-const CACHE = 'riya-planner-v36';
+const CACHE = 'riya-planner-v37';
 const CORE = [
   './',
   'index.html',
   'privacy.html',
-  'styles.css?v=36',
-  'app.js?v=36',
-  'squad.js?v=36',
-  'sessions.js?v=36',
+  'styles.css?v=37',
+  'app.js?v=37',
+  'squad.js?v=37',
+  'sessions.js?v=37',
   'fonts/fonts.css',
   'fonts/barlow-condensed-500-latin.woff2',
   'fonts/barlow-condensed-500-latin-ext.woff2',

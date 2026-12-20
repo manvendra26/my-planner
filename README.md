@@ -40,7 +40,7 @@ Please try these and tell me if anything feels broken, slow or confusing.
 - [ ] Add a task to the list. Tick it done. Delete it.
 - [ ] Add a **Top 3** item for today.
 - [ ] Add a habit and tick it. Check that the streak number changes.
-- [ ] Tap the water dots. Change sleep hours, exercise minutes, mood and reading pages.
+- [ ] Tap the water dots. Click **+5 min** on Exercise a few times and check that the arm grows and flexes with the bar. Change sleep hours, mood and reading pages.
 - [ ] Add a fixed session to the day plan (time + name).
 - [ ] Write your "one line a day" note.
 - [ ] Refresh the page. Check that everything is still there.
@@ -192,8 +192,8 @@ All fonts, icons and file readers come from this project. The page does not load
 
 1. Edit the files you need.
 2. If you changed `styles.css`, `app.js`, `squad.js` or `sessions.js`, bump the cache version so returning visitors get the new files:
-   - In `index.html` and `privacy.html`, change `v=36` to the next number (for example `v=37`).
-   - In `sw.js`, change `riya-planner-v36` to the same next number, and update the `?v=` links in the `CORE` list.
+   - In `index.html` and `privacy.html`, change `v=37` to the next number (for example `v=38`).
+   - In `sw.js`, change `riya-planner-v37` to the same next number, and update the `?v=` links in the `CORE` list.
 3. Test locally with the steps in section 4.
 4. Commit and push to the `main` branch:
    ```bash

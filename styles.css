@@ -391,9 +391,31 @@ textarea.field{resize:none;line-height:1.55}
 .move-ring .in{position:absolute;text-align:center;line-height:1}
 .move-ring .in b{font-family:var(--display);font-size:22px;font-weight:700}
 .move-ring .in small{display:block;font-size:9px;color:var(--dim);letter-spacing:.12em;text-transform:uppercase;margin-top:2px}
-.move-meta{display:flex;flex-direction:column;gap:7px;min-width:0}
+.move-meta{display:flex;flex-direction:column;gap:7px;min-width:0;flex:1}
+.move-count{display:flex;align-items:baseline;line-height:1}
+.move-count .num{font-family:var(--display);font-size:38px;font-weight:700;color:var(--text)}
+.move-count .of{font-size:12px;color:var(--dim);margin-left:4px;font-weight:500}
+.move-progress{margin-top:1px}
 .move-meta .goal{font-size:11px;color:var(--dim);line-height:1.4}
 .move-ctl{display:flex;gap:7px}
+
+/* Exercise arm: grows with the exercise bar and pumps on each added session */
+.arm-wrap{flex:0 0 auto;display:grid;place-items:center;filter:drop-shadow(0 8px 16px rgba(255,90,20,.25))}
+.arm-svg{display:block;width:84px;height:auto;overflow:visible}
+.arm-svg .arm-pose{transform-box:view-box;transform-origin:55px 94px;transform:scale(var(--arm-scale,1));transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.arm-svg.is-pump .arm-pose{animation:armPump .62s cubic-bezier(.22,.9,.3,1.15) both}
+.arm-svg .arm-bicep{transform-box:view-box;transform-origin:47px 66px;transform:scale(var(--bicep-scale,1));transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.arm-svg.is-pump .arm-bicep{animation:armBicep .62s cubic-bezier(.22,.9,.3,1.15) both}
+.arm-svg.is-goal .arm-pose{filter:drop-shadow(0 0 12px rgba(var(--p-rgb,255,120,50),.6))}
+@keyframes armPump{0%{transform:scale(var(--arm-from,1))}55%{transform:scale(var(--arm-over,1))}100%{transform:scale(var(--arm-scale,1))}}
+@keyframes armBicep{0%{transform:scale(var(--bicep-from,.8))}55%{transform:scale(var(--bicep-over,1.2))}100%{transform:scale(var(--bicep-scale,1))}}
+.arm-ring{fill:none;stroke:rgba(255,215,170,.6);stroke-width:2.5;transform-box:fill-box;transform-origin:center;animation:armRing .7s ease-out both;pointer-events:none}
+@keyframes armRing{0%{transform:scale(.55);opacity:0}30%{opacity:.9}100%{transform:scale(1.45);opacity:0}}
+.arm-spark{stroke:var(--accent-2);stroke-width:3;stroke-linecap:round;opacity:0;transform-box:fill-box;transform-origin:center;animation:armSpark .55s ease-out both;filter:drop-shadow(0 0 5px rgba(var(--p-rgb,255,140,60),.8))}
+.arm-spark.s2{animation-delay:.06s}
+.arm-spark.s3{animation-delay:.12s}
+@keyframes armSpark{0%{opacity:0;transform:scale(.4) translate(0,0)}30%{opacity:1}100%{opacity:0;transform:scale(1.15) translate(4px,-5px)}}
+@media (prefers-reduced-motion:reduce){.arm-svg.is-pump .arm-pose,.arm-svg.is-pump .arm-bicep,.arm-ring,.arm-spark{animation:none}.arm-spark{opacity:0}}
 
 /* Habits */
 .habit-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}

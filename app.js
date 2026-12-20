@@ -1,5 +1,5 @@
 /* ============================================================
-   Riya's Planner — app logic (no dependencies, localStorage)
+   My Planner — app logic (no dependencies, localStorage)
    ============================================================ */
 
 /* ---------- tiny helpers ---------- */
@@ -175,10 +175,10 @@ const goalValText = (g, v) => g.unit === '₹' ? fmtMoney(v) : String(v);
 const goalPairText = g => `${goalValText(g, g.value)}/${goalValText(g, g.goal)}${g.unit === '₹' ? '' : ' ' + g.unit}`;
 const QUARTERS = ['Q1 · JAN – MAR', 'Q2 · APR – JUN', 'Q3 · JUL – SEP', 'Q4 · OCT – DEC'];
 function syncName() {
-  const n = (state.name || 'Riya').trim() || 'Riya';
+  const raw = (state.name || '').trim();
   const bn = $('#brandName');
-  if (bn) bn.innerHTML = `${esc(n.toUpperCase())}'S <em>PLANNER</em>`;
-  document.title = `${n}'s Planner`;
+  if (bn) bn.innerHTML = raw ? `${esc(raw.toUpperCase())}'S <em>PLANNER</em>` : `MY <em>PLANNER</em>`;
+  document.title = raw ? `${raw}'s Planner` : 'My Planner';
 }
 
 /* ---------- state ---------- */
@@ -308,7 +308,7 @@ function defaultState() {
 function demoState() {
   const d = DOW_IDX;
   const s = {
-    name: 'Riya',
+    name: 'Sam',
     brainDump: 'buy wifey flowers\nsend new client onboarding\nbudget review for Q1',
     brainChips: ['call Mom sat 10am', 'walk every day 6pm', 'book dentist'],
     top3: [
@@ -1053,7 +1053,7 @@ function renderToday(focusSel) {
       <div class="hero-top">
         <div>
           <div class="hero-date"><span class="m">${MON[t.getMonth()]}</span><span class="d">${pad(t.getDate())}</span></div>
-          <div class="hero-greet">${greeting()}, <span class="hero-name editable" contenteditable="true" data-edit="name" title="Click to change your name">${esc(s.name || 'Riya')}</span>.</div>
+          <div class="hero-greet">${greeting()}, <span class="hero-name editable" contenteditable="true" data-edit="name" title="Click to change your name">${esc(s.name || 'friend')}</span>.</div>
           <div class="hero-sub">Make today a good one.</div>
         </div>
         <div class="hero-ring">
@@ -3387,9 +3387,9 @@ function renderStats() {
    DOCS / UPLOADS VIEW
    ============================================================ */
 const LIB_SRC = {
-  pdf: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
-  pdfWorker: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js',
-  tess: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'
+  pdf: 'libs/pdf.min.js',
+  pdfWorker: 'libs/pdf.worker.min.js',
+  tess: 'libs/tesseract.min.js'
 };
 let uploadState = { busy: '', error: '', review: null };
 
@@ -3399,13 +3399,13 @@ function loadScript(src) {
     if (old) {
       if (old.dataset.loaded) { resolve(); return; }
       old.addEventListener('load', () => resolve());
-      old.addEventListener('error', () => reject(new Error('Could not load the reader. Check your internet connection.')));
+      old.addEventListener('error', () => reject(new Error('Could not load the reader. Reload the page and try again.')));
       return;
     }
     const s = document.createElement('script');
     s.src = src; s.dataset.src = src;
     s.onload = () => { s.dataset.loaded = '1'; resolve(); };
-    s.onerror = () => reject(new Error('Could not load the reader. Check your internet connection.'));
+    s.onerror = () => reject(new Error('Could not load the reader. Reload the page and try again.'));
     document.head.appendChild(s);
   });
 }
@@ -3495,7 +3495,14 @@ async function ocrImage(file) {
   if (!window.Tesseract) throw new Error('The image reader did not load.');
   let src = file;
   try { src = await prepImageForOcr(file); } catch (e) { src = file; }
-  const res = await window.Tesseract.recognize(src, 'eng');
+  const base = new URL('libs/', location.href).href;
+  const res = await window.Tesseract.recognize(src, 'eng', {
+    workerPath: base + 'tesseract-worker.min.js',
+    corePath: base,
+    langPath: base,
+    workerBlobURL: false,
+    gzip: true
+  });
   return (res && res.data && res.data.text) || '';
 }
 
@@ -4067,7 +4074,7 @@ function finishOnboarding(demo) {
   const visible = checked.length ? checked : ALL_CARDS.slice();
   if (demo) state = demoState();
   if (!state) state = emptyState();
-  state.name = name || (demo ? 'Riya' : (state.name || ''));
+  state.name = name || (demo ? 'Sam' : (state.name || ''));
   state.visibleCards = visible;
   state.onboarded = true;
   save(); syncName(); applyTheme();
@@ -4227,6 +4234,7 @@ function renderSettings() {
         <div class="day-sub">Cards on Today</div>
         <div class="onboard-cards">${checks}</div>
       </div>
+      <p class="privacy-link"><a href="privacy.html" target="_blank" rel="noopener">Privacy and data</a> — your planner stays in this browser.</p>
       <div class="onboard-actions">
         <button class="btn btn--accent" type="button" id="setSave">Save settings</button>
         <button class="btn btn--ghost" type="button" id="setClose">Cancel</button>
@@ -4356,7 +4364,7 @@ function icsDateParts(dateKeyStr, timeStr) {
 }
 function generateICS() {
   const nowUtc = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Riyas Planner//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//My Planner//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
   const ws = weekStart(TODAY);
   const addEvent = (uidStr, summary, dateStr, startTime, durMin, desc, repeat) => {
     const st = icsDateParts(dateStr, startTime);
@@ -4433,7 +4441,7 @@ function updateRemindBtn() {
 function notifyReminder(title, body) {
   try {
     if ('Notification' in window && Notification.permission === 'granted') {
-      const n = new Notification(title, { body, tag: 'riya-planner-reminder' });
+      const n = new Notification(title, { body, tag: 'planner-reminder' });
       n.onclick = () => { try { window.focus(); } catch (e) {} };
     }
   } catch (e) { /* in-app toast below still shows */ }

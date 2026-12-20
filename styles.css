@@ -2276,3 +2276,8 @@ html:root:not([data-palette="ember"]) .todo-badge.is-due,
 .palette-color input[type=color]{width:100%;height:34px;padding:0;border:1px solid var(--line);border-radius:9px;background:transparent;cursor:pointer}
 .palette-note{margin:8px 0 0;font-size:10.5px;color:var(--dim);line-height:1.45}
 @media (max-width:520px){.palette-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.palette-custom-grid{grid-template-columns:1fr 1fr 1fr}}
+
+/* ============ Privacy link in Settings ============ */
+.privacy-link{margin:14px 0 2px;font-size:11px;color:var(--dim);line-height:1.5}
+.privacy-link a{color:var(--accent-2);text-decoration:underline;text-underline-offset:2px}
+.privacy-link a:hover{color:var(--text)}

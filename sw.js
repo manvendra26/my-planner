@@ -1,36 +1,41 @@
 /* Service worker for offline planner. Bump CACHE when app files change. */
-const CACHE = 'riya-planner-v31';
+const CACHE = 'riya-planner-v33';
 const CORE = [
   './',
   'index.html',
-  'styles.css?v=31',
-  'app.js?v=31',
-  'squad.js?v=31',
-  'sessions.js?v=31',
+  'privacy.html',
+  'styles.css?v=33',
+  'app.js?v=33',
+  'squad.js?v=33',
+  'sessions.js?v=33',
+  'fonts/fonts.css',
+  'fonts/barlow-condensed-500-latin.woff2',
+  'fonts/barlow-condensed-500-latin-ext.woff2',
+  'fonts/barlow-condensed-600-latin.woff2',
+  'fonts/barlow-condensed-600-latin-ext.woff2',
+  'fonts/barlow-condensed-700-latin.woff2',
+  'fonts/barlow-condensed-700-latin-ext.woff2',
+  'fonts/barlow-condensed-800-latin.woff2',
+  'fonts/barlow-condensed-800-latin-ext.woff2',
+  'fonts/inter-latin.woff2',
+  'fonts/inter-latin-ext.woff2',
+  'libs/pdf.min.js',
+  'libs/pdf.worker.min.js',
+  'libs/tesseract.min.js',
+  'libs/tesseract-worker.min.js',
+  'libs/tesseract-core-simd-lstm.wasm.js',
+  'libs/tesseract-core-lstm.wasm.js',
+  'libs/eng.traineddata.gz',
   'manifest.webmanifest',
+  'favicon.png',
+  'og-image.png',
   'icon-192.png',
   'icon-512.png'
 ];
-const FONT_CSS = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap';
-
-async function cacheFonts(cache) {
-  try {
-    const res = await fetch(FONT_CSS, { mode: 'cors' });
-    if (!res.ok) return;
-    await cache.put(FONT_CSS, res.clone());
-    const css = await res.text();
-    const urls = Array.from(css.matchAll(/url\((https:\/\/[^)]+)\)/g)).map(m => m[1]);
-    await Promise.allSettled(urls.map(u => cache.add(new Request(u, { mode: 'cors' }))));
-  } catch (e) {
-    /* fonts are optional for offline use */
-  }
-}
-
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     await Promise.allSettled(CORE.map(u => cache.add(new Request(u, { cache: 'reload' }))));
-    await cacheFonts(cache);
     await self.skipWaiting();
   })());
 });
@@ -67,18 +72,11 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(req);
-    if (cached) {
-      if (req.url.startsWith('https://fonts.')) {
-        event.waitUntil(
-          fetch(req).then(res => { if (res && res.ok) return cache.put(req, res.clone()); }).catch(() => {})
-        );
-      }
-      return cached;
-    }
+    if (cached) return cached;
     try {
       const res = await fetch(req);
       const sameOrigin = new URL(req.url).origin === self.location.origin;
-      if (res && res.ok && (sameOrigin || req.url.startsWith('https://fonts.'))) {
+      if (res && res.ok && sameOrigin) {
         cache.put(req, res.clone()).catch(() => {});
       }
       return res;

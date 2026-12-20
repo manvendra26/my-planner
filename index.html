@@ -3,7 +3,17 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="A calm personal planner for tasks, habits, water, sleep, exercise, goals and weekly review. Your data stays in your browser." />
   <meta name="theme-color" content="#ff5b1f" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="My Planner" />
+  <meta property="og:title" content="My Planner" />
+  <meta property="og:description" content="A calm personal planner for tasks, habits, water, sleep, exercise, goals and weekly review. Your data stays in your browser." />
+  <meta property="og:image" content="og-image.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="My Planner" />
+  <meta name="twitter:description" content="A calm personal planner for tasks, habits, water, sleep, exercise, goals and weekly review. Your data stays in your browser." />
+  <meta name="twitter:image" content="og-image.png" />
   <script>
     try {
       var savedPrefs = JSON.parse(localStorage.getItem('riya-planner-v2') || '{}') || {};
@@ -13,13 +23,13 @@
       }
     } catch (e) {}
   </script>
-  <title>Riya's Planner</title>
+  <title>My Planner</title>
   <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=31" />
+  <link rel="stylesheet" href="fonts/fonts.css" />
+  <link rel="stylesheet" href="styles.css?v=33" />
 </head>
 <body>
   <div class="bg-glow bg-glow--a"></div>
@@ -28,7 +38,7 @@
   <header class="topbar">
     <a class="brand" href="#" id="brandHome">
       <span class="brand-mark" id="brandMark"></span>
-      <span class="brand-name" id="brandName">RIYA'S <em>PLANNER</em></span>
+      <span class="brand-name" id="brandName">MY <em>PLANNER</em></span>
     </a>
 
     <nav class="tabs" id="tabs" aria-label="Planner views">
@@ -81,8 +91,8 @@
       });
     }
   </script>
-  <script src="squad.js?v=31"></script>
-  <script src="sessions.js?v=31"></script>
-  <script src="app.js?v=31"></script>
+  <script src="squad.js?v=33"></script>
+  <script src="sessions.js?v=33"></script>
+  <script src="app.js?v=33"></script>
 </body>
 </html>

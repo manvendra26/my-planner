@@ -1,8 +1,8 @@
 {
-  "name": "Riya's Planner",
-  "short_name": "Planner",
-  "description": "A calm personal planner: habits, water, sleep, exercise, tasks and weekly review.",
-  "start_url": "index.html",
+  "name": "My Planner",
+  "short_name": "My Planner",
+  "description": "A calm personal planner for tasks, habits, water, sleep, exercise, goals and weekly review.",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",

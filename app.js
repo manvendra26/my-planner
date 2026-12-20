@@ -239,11 +239,32 @@ function defaultEvents() {
 }
 
 const ALL_CARDS = ['hero', 'brain', 'top3', 'plan', 'water', 'sleep', 'move', 'habits', 'reading', 'checkin', 'list', 'streaks', 'oneline', 'y2027', 'squad'];
+const DEFAULT_CUSTOM = { accent: '#ff5b1f', accent2: '#ff9b3d', bg: '#0b0706' };
+const PALETTES = [
+  { id: 'ember', name: 'Ember', c1: '#ff5b1f', c2: '#ffb04a', bg: '#140a07' },
+  { id: 'ocean', name: 'Ocean', c1: '#4f8cff', c2: '#72c7ff', bg: '#07101f' },
+  { id: 'violet', name: 'Violet', c1: '#9b7bff', c2: '#c4a7ff', bg: '#0d081c' },
+  { id: 'rose', name: 'Rose', c1: '#ff4f86', c2: '#ff9ab8', bg: '#180810' },
+  { id: 'emerald', name: 'Emerald', c1: '#16b179', c2: '#6ee7b7', bg: '#06160f' },
+  { id: 'amber', name: 'Amber', c1: '#f0a020', c2: '#ffc65c', bg: '#160f05' },
+  { id: 'teal', name: 'Teal', c1: '#12a4a8', c2: '#5eead4', bg: '#061514' },
+  { id: 'graphite', name: 'Graphite', c1: '#7c8ba1', c2: '#cbd5e1', bg: '#0d0f13' },
+  { id: 'custom', name: 'Custom', c1: '#ff5b1f', c2: '#ff9b3d', bg: '#0b0706' }
+];
+const PALETTE_IDS = PALETTES.map(p => p.id);
+function normHexColor(v) {
+  if (typeof v !== 'string') return '';
+  let h = v.trim();
+  if (/^#[0-9a-fA-F]{3}$/.test(h)) h = '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3];
+  return /^#[0-9a-fA-F]{6}$/.test(h) ? h.toLowerCase() : '';
+}
 
 function emptyState() {
   const s = {
     name: '',
     theme: 'dark',
+    palette: 'ember',
+    customColors: { accent: DEFAULT_CUSTOM.accent, accent2: DEFAULT_CUSTOM.accent2, bg: DEFAULT_CUSTOM.bg },
     remindersOn: false,
     notified: {},
     brainDump: '',
@@ -614,6 +635,13 @@ function sanitizeStateData(s) {
   Object.keys(s.notified && typeof s.notified === 'object' && !Array.isArray(s.notified) ? s.notified : {}).slice(0, 500).forEach(k => { const v = +s.notified[k]; if (isFinite(v)) notif[k] = v; });
   s.notified = notif;
   s.theme = s.theme === 'light' ? 'light' : 'dark';
+  s.palette = PALETTE_IDS.includes(s.palette) ? s.palette : 'ember';
+  const cc = s.customColors && typeof s.customColors === 'object' && !Array.isArray(s.customColors) ? s.customColors : {};
+  s.customColors = {
+    accent: normHexColor(cc.accent) || DEFAULT_CUSTOM.accent,
+    accent2: normHexColor(cc.accent2) || DEFAULT_CUSTOM.accent2,
+    bg: normHexColor(cc.bg) || DEFAULT_CUSTOM.bg
+  };
   s.remindersOn = !!s.remindersOn;
   return s;
 }
@@ -715,7 +743,7 @@ function backupBarHtml() {
 function validateImportState(obj) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, error: 'The file is not a planner backup.' };
   if (hasDangerousKeys(obj)) return { ok: false, error: 'The file has unsafe field names.' };
-  const known = ['name', 'days', 'todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'wheel', 'y2027', 'reading', 'reviews', 'visibleCards', 'brainDump', 'brainChips', 'waterGoal', 'sleepGoal', 'moveGoal', 'projects', 'squads', 'sessions', 'profilePin', 'waterWeek', 'sleepWeek', 'moveWeek', 'theme', 'remindersOn', 'notified', 'onboarded', 'lastBackup', 'backupSnooze', 'schemaVersion'];
+  const known = ['name', 'days', 'todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'wheel', 'y2027', 'reading', 'reviews', 'visibleCards', 'brainDump', 'brainChips', 'waterGoal', 'sleepGoal', 'moveGoal', 'projects', 'squads', 'sessions', 'profilePin', 'waterWeek', 'sleepWeek', 'moveWeek', 'theme', 'palette', 'customColors', 'remindersOn', 'notified', 'onboarded', 'lastBackup', 'backupSnooze', 'schemaVersion'];
   if (!known.some(k => k in obj)) return { ok: false, error: 'No planner fields found in this file.' };
   for (const k of ['waterGoal', 'sleepGoal', 'moveGoal']) {
     if (k in obj && (typeof obj[k] !== 'number' || !isFinite(obj[k]))) return { ok: false, error: `"${k}" must be a number.` };
@@ -724,6 +752,14 @@ function validateImportState(obj) {
     if (k in obj && typeof obj[k] !== 'string') return { ok: false, error: `"${k}" must be text.` };
   }
   if ('theme' in obj && obj.theme !== 'light' && obj.theme !== 'dark') return { ok: false, error: '"theme" must be light or dark.' };
+  if ('palette' in obj && !PALETTE_IDS.includes(obj.palette)) return { ok: false, error: '"palette" is not a known colour theme.' };
+  if ('customColors' in obj) {
+    const cc = obj.customColors;
+    if (!cc || typeof cc !== 'object' || Array.isArray(cc)) return { ok: false, error: '"customColors" has the wrong shape.' };
+    for (const k of ['accent', 'accent2', 'bg']) {
+      if (k in cc && !normHexColor(cc[k])) return { ok: false, error: `"customColors.${k}" must be a hex colour.` };
+    }
+  }
   if ('notified' in obj && (!obj.notified || typeof obj.notified !== 'object' || Array.isArray(obj.notified))) return { ok: false, error: '"notified" has the wrong shape.' };
   if ('schemaVersion' in obj && (typeof obj.schemaVersion !== 'number' || !isFinite(obj.schemaVersion) || obj.schemaVersion < 1)) return { ok: false, error: 'schemaVersion is not valid.' };
   for (const k of ['todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'projects', 'brainChips', 'squads', 'sessions']) {
@@ -769,7 +805,7 @@ function applyImportedState(parsed) {
   state = s;
   weekOffset = 0; weekScroll = null; planFormOpen = false; waterPrev = null; goalForm = null; eventForm = null; reviewOpenKey = null;
   renderEventForm();
-  save(); syncName(); closeOnboarding(); closeImportOverlay();
+  save(); syncName(); applyTheme(); closeOnboarding(); closeImportOverlay();
   renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs(); renderSquad();
   toast('Backup imported.');
 }
@@ -817,7 +853,7 @@ function ringSvg(pct, size, stroke, trackColor = 'rgba(20,8,4,.35)') {
   const id = 'ringGrad' + (++gradSeq);
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
     <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#ffe7b8"/><stop offset=".5" stop-color="#ffb04a"/><stop offset="1" stop-color="#ff6a1c"/>
+      <stop offset="0" style="stop-color:var(--accent-3)"/><stop offset=".5" style="stop-color:var(--accent-2)"/><stop offset="1" style="stop-color:var(--accent)"/>
     </linearGradient></defs>
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${trackColor}" stroke-width="${stroke}"/>
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="url(#${id})" stroke-width="${stroke}"
@@ -844,7 +880,7 @@ function waterGlass(count, goal, animPrev) {
     <defs>
       <clipPath id="glassClip"><path d="M13 8 H57 L50.5 86 Q50 90.5 45.5 90.5 H24.5 Q20 90.5 19.5 86 Z"/></clipPath>
       <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#ffb45c"/><stop offset=".55" stop-color="#ff6a24"/><stop offset="1" stop-color="#c9390e"/>
+        <stop offset="0" style="stop-color:var(--accent-2)"/><stop offset=".55" style="stop-color:var(--accent)"/><stop offset="1" style="stop-color:var(--accent)"/>
       </linearGradient>
     </defs>
     <path d="M13 8 H57 L50.5 86 Q50 90.5 45.5 90.5 H24.5 Q20 90.5 19.5 86 Z" fill="rgba(255,235,220,.06)" stroke="rgba(255,220,200,.55)" stroke-width="2" stroke-linejoin="round"/>
@@ -2271,23 +2307,23 @@ function radarSvg() {
   let dots = '', labels = '';
   state.wheel.forEach((w, i) => {
     const [x, y] = P(i, w.cur);
-    dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.2" fill="#fff6ee" stroke="#ff7a2a" stroke-width="2" style="filter:drop-shadow(0 0 6px rgba(255,110,40,.95))"/>`;
+    dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.2" fill="var(--text)" stroke="var(--accent-2)" stroke-width="2" style="filter:drop-shadow(0 0 6px var(--accent))"/>`;
     const [lx, ly] = P(i, 11.9);
     const a = ang(i), c = Math.cos(a), s = Math.sin(a);
     const anchor = Math.abs(c) < 0.2 ? 'middle' : (c > 0 ? 'start' : 'end');
     const dy = s < -0.9 ? -4 : (s > 0.9 ? 13 : 4);
-    labels += `<text x="${lx.toFixed(1)}" y="${(ly + dy).toFixed(1)}" text-anchor="${anchor}" class="radar-label"><tspan>${esc(w.name)}</tspan><tspan fill="#ffb060" dx="4">${w.cur}</tspan></text>`;
+    labels += `<text x="${lx.toFixed(1)}" y="${(ly + dy).toFixed(1)}" text-anchor="${anchor}" class="radar-label"><tspan>${esc(w.name)}</tspan><tspan style="fill:var(--accent-2)" dx="4">${w.cur}</tspan></text>`;
   });
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Wheel of life radar chart">
     <defs>
       <radialGradient id="radarFill" cx="50%" cy="50%" r="60%">
-        <stop offset="0" stop-color="#ff9a3d" stop-opacity=".58"/><stop offset="1" stop-color="#ff4d12" stop-opacity=".32"/>
+        <stop offset="0" style="stop-color:var(--accent-2)" stop-opacity=".58"/><stop offset="1" style="stop-color:var(--accent)" stop-opacity=".32"/>
       </radialGradient>
       <filter id="rBlur" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="7"/></filter>
     </defs>
     ${grid}
-    <polygon points="${pts(cur)}" fill="#ff5a1f" opacity=".5" filter="url(#rBlur)"/>
-    <polygon points="${pts(cur)}" fill="url(#radarFill)" stroke="#ff8f3a" stroke-width="2.4" stroke-linejoin="round"/>
+    <polygon points="${pts(cur)}" style="fill:var(--accent)" opacity=".5" filter="url(#rBlur)"/>
+    <polygon points="${pts(cur)}" fill="url(#radarFill)" style="stroke:var(--accent-2)" stroke-width="2.4" stroke-linejoin="round"/>
     ${dots}${labels}
   </svg>`;
 }
@@ -2368,11 +2404,11 @@ function heatHtml() {
   <div class="heat-foot">
     <span>${logged ? 'Every square is a day. Brighter orange means more habits and trackers logged.' : 'No history yet. Log a habit, water, sleep or exercise to fill the squares.'}</span>
     <span class="heat-scale">Less
-      <i style="background:rgba(255,255,255,.055)"></i>
-      <i style="background:#4b2717"></i>
-      <i style="background:#8b3b1b"></i>
-      <i style="background:#dc571d"></i>
-      <i style="background:linear-gradient(135deg,#ffb04c,#ff5418)"></i>
+      <i style="background:var(--p-heat0,rgba(255,255,255,.055))"></i>
+      <i style="background:var(--p-heat1,#4b2717)"></i>
+      <i style="background:var(--p-heat2,#8b3b1b)"></i>
+      <i style="background:var(--p-heat3,#dc571d)"></i>
+      <i style="background:var(--p-heat4,linear-gradient(135deg,#ffb04c,#ff5418))"></i>
     More</span>
   </div>`;
 }
@@ -2747,7 +2783,7 @@ function renderWheel() {
       </div>
       <div class="radar-wrap" id="radarWrap">${radarSvg()}</div>
       <div class="radar-legend">
-        <span><i style="background:linear-gradient(90deg,#ffb45c,#ff5418)"></i>where you are now</span>
+        <span><i style="background:linear-gradient(90deg,var(--accent-2),var(--accent))"></i>where you are now</span>
         <span>Every area is scored out of 10. Click a label to rename it.</span>
       </div>
     </section>
@@ -3139,17 +3175,17 @@ function sleepLineChart(vals) {
   const area = line + ` L${x(last).toFixed(1)},${H - B} L${x(0).toFixed(1)},${H - B} Z`;
   const dots = vals.map((v, i) => {
     const isT = i === DOW_IDX;
-    return `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${isT ? 5.5 : 4}" fill="${isT ? '#ffe2b8' : '#22140f'}" stroke="${isT ? '#ff6a1c' : '#ffb469'}" stroke-width="${isT ? 3 : 2}" style="${isT ? 'filter:drop-shadow(0 0 8px rgba(255,120,45,.9))' : ''}"/>`;
+    return `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${isT ? 5.5 : 4}" style="fill:${isT ? 'var(--accent-3)' : 'var(--p-base,#22140f)'};stroke:${isT ? 'var(--accent)' : 'var(--accent-2)'}" stroke-width="${isT ? 3 : 2}" style="${isT ? 'filter:drop-shadow(0 0 8px rgba(255,120,45,.9))' : ''}"/>`;
   }).join('');
   const xl = labels.map((l, i) => `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="middle" class="axis-label ${i === DOW_IDX ? 'is-today' : ''}">${l}</text>`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Sleep this week line chart">
     <defs>
-      <linearGradient id="sleepArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a34" stop-opacity=".38"/><stop offset="1" stop-color="#ff5a1f" stop-opacity="0"/></linearGradient>
-      <linearGradient id="sleepLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffd28a"/><stop offset="1" stop-color="#ff5a1f"/></linearGradient>
+      <linearGradient id="sleepArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent)" stop-opacity=".38"/><stop offset="1" style="stop-color:var(--accent)" stop-opacity="0"/></linearGradient>
+      <linearGradient id="sleepLine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:var(--accent-2)"/><stop offset="1" style="stop-color:var(--accent)"/></linearGradient>
     </defs>
     ${grid}
     <line x1="${L}" y1="${y(avgV).toFixed(1)}" x2="${W - R}" y2="${y(avgV).toFixed(1)}" stroke="rgba(255,200,150,.45)" stroke-width="1.2" stroke-dasharray="5 5"/>
-    <text x="${L + 6}" y="${(y(avgV) - 7).toFixed(1)}" text-anchor="start" class="axis-label" fill="#ffb060">avg ${avgV.toFixed(1)}h</text>
+    <text x="${L + 6}" y="${(y(avgV) - 7).toFixed(1)}" text-anchor="start" class="axis-label" style="fill:var(--accent-2)">avg ${avgV.toFixed(1)}h</text>
     <path d="${area}" fill="url(#sleepArea)"/>
     <path d="${line}" fill="none" stroke="url(#sleepLine)" stroke-width="3" stroke-linecap="round" style="filter:drop-shadow(0 0 8px rgba(255,110,40,.45))"/>
     ${dots}
@@ -3182,11 +3218,11 @@ function barChart(values, opts) {
       <text x="${cx.toFixed(1)}" y="${(base - h - 7).toFixed(1)}" text-anchor="middle" class="axis-label ${isT ? 'is-today' : ''}">${opts.fmt ? opts.fmt(v) : v}</text>
       <text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle" class="axis-label ${isT ? 'is-today' : ''}">${WEEK_LETTERS[i]}</text>`;
   }).join('');
-  const goalLine = goal ? `<line x1="${L}" y1="${y(goal).toFixed(1)}" x2="${W - R}" y2="${y(goal).toFixed(1)}" stroke="rgba(255,200,150,.5)" stroke-width="1.2" stroke-dasharray="5 5"/>
-    <text x="${W - R}" y="${(y(goal) - 6).toFixed(1)}" text-anchor="end" class="axis-label" fill="#ffb060">goal ${opts.goalLabel || goal}</text>` : '';
+  const goalLine = goal ? `<line x1="${L}" y1="${y(goal).toFixed(1)}" x2="${W - R}" y2="${y(goal).toFixed(1)}" style="stroke:var(--accent-2)" opacity=".5" stroke-width="1.2" stroke-dasharray="5 5"/>
+    <text x="${W - R}" y="${(y(goal) - 6).toFixed(1)}" text-anchor="end" class="axis-label" style="fill:var(--accent-2)">goal ${opts.goalLabel || goal}</text>` : '';
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || 'Bar chart')}">
     <defs>
-      <linearGradient id="barHot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc46b"/><stop offset=".5" stop-color="#ff7a2a"/><stop offset="1" stop-color="#ff4d12"/></linearGradient>
+      <linearGradient id="barHot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent-3)"/><stop offset=".5" style="stop-color:var(--accent-2)"/><stop offset="1" style="stop-color:var(--accent)"/></linearGradient>
       <linearGradient id="barCool" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(160,160,178,.72)"/><stop offset="1" stop-color="rgba(92,94,112,.55)"/></linearGradient>
     </defs>
     ${grid}${bars}${goalLine}
@@ -3197,7 +3233,7 @@ function donutChart(pct, size = 158, stroke = 17) {
   const r = (size - stroke) / 2, c = 2 * Math.PI * r;
   const off = c * (1 - clamp(pct, 0, 100) / 100);
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" role="img" aria-label="Habits complete today">
-    <defs><linearGradient id="donutGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd58f"/><stop offset=".5" stop-color="#ff8f3a"/><stop offset="1" stop-color="#ff4d12"/></linearGradient></defs>
+    <defs><linearGradient id="donutGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--accent-3)"/><stop offset=".5" style="stop-color:var(--accent-2)"/><stop offset="1" style="stop-color:var(--accent)"/></linearGradient></defs>
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.075)" stroke-width="${stroke}"/>
     <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="url(#donutGrad)" stroke-width="${stroke}" stroke-linecap="round"
       stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${off.toFixed(2)}" transform="rotate(-90 ${size / 2} ${size / 2})"
@@ -3257,7 +3293,7 @@ function renderStats() {
 
   const legend = s.habits.length ? s.habits.map(h => {
     const done = doneToday.includes(h.id);
-    return `<li><i style="background:${done ? 'linear-gradient(135deg,#ffb45c,#ff5418)' : 'rgba(255,255,255,.16)'}"></i>${esc(h.name)}<b>${done ? 'Done' : 'Pending'}</b></li>`;
+    return `<li><i style="background:${done ? 'linear-gradient(135deg,var(--accent-2),var(--accent))' : 'rgba(255,255,255,.16)'}"></i>${esc(h.name)}<b>${done ? 'Done' : 'Pending'}</b></li>`;
   }).join('') : `<li class="todo-empty">No habits yet.</li>`;
 
   const goalRows = [
@@ -4034,7 +4070,7 @@ function finishOnboarding(demo) {
   state.name = name || (demo ? 'Riya' : (state.name || ''));
   state.visibleCards = visible;
   state.onboarded = true;
-  save(); syncName();
+  save(); syncName(); applyTheme();
   closeOnboarding();
   renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats();
   toast(demo ? 'Demo data loaded.' : 'Planner ready.');
@@ -4073,6 +4109,49 @@ function showOnboarding() {
 }
 
 /* ---------- settings ---------- */
+let paletteDraft = null;
+function palettePreviewHtml(p) {
+  const cc = p.custom || DEFAULT_CUSTOM;
+  const c1 = normHexColor(p.id === 'custom' ? cc.accent : p.c1) || DEFAULT_CUSTOM.accent;
+  const c2 = normHexColor(p.id === 'custom' ? cc.accent2 : p.c2) || DEFAULT_CUSTOM.accent2;
+  const bgc = normHexColor(p.id === 'custom' ? cc.bg : p.bg) || DEFAULT_CUSTOM.bg;
+  const active = p.active === p.id;
+  return `<button class="palette-tile${active ? ' is-active' : ''}" type="button" data-set="palette" data-id="${p.id}" aria-pressed="${active}">
+    <span class="palette-swatch" style="background:linear-gradient(135deg, ${c1} 0%, ${c2} 55%, ${bgc} 100%)"></span>
+    <em>${esc(p.name)}</em>
+  </button>`;
+}
+function paletteSettingsHtml() {
+  const pd = paletteDraft || { palette: state.palette || 'ember', custom: Object.assign({}, DEFAULT_CUSTOM, state.customColors || {}) };
+  return PALETTES.map(p => palettePreviewHtml({ id: p.id, name: p.name, c1: p.c1, c2: p.c2, bg: p.bg, custom: pd.custom, active: pd.palette })).join('');
+}
+function syncPaletteUI() {
+  if (!paletteDraft) return;
+  const grid = $('#setPaletteGrid');
+  if (grid) {
+    PALETTES.forEach(p => {
+      const btn = grid.querySelector('.palette-tile[data-id="' + p.id + '"]');
+      if (!btn) return;
+      const cc = paletteDraft.custom;
+      const c1 = normHexColor(p.id === 'custom' ? cc.accent : p.c1) || DEFAULT_CUSTOM.accent;
+      const c2 = normHexColor(p.id === 'custom' ? cc.accent2 : p.c2) || DEFAULT_CUSTOM.accent2;
+      const bgc = normHexColor(p.id === 'custom' ? cc.bg : p.bg) || DEFAULT_CUSTOM.bg;
+      const sw = btn.querySelector('.palette-swatch');
+      if (sw) sw.style.background = `linear-gradient(135deg, ${c1} 0%, ${c2} 55%, ${bgc} 100%)`;
+      const on = paletteDraft.palette === p.id;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  const box = $('#setCustomBox');
+  if (box) box.hidden = paletteDraft.palette !== 'custom';
+  const cc = paletteDraft.custom;
+  [['setCustomAccent', 'accent'], ['setCustomAccent2', 'accent2'], ['setCustomBg', 'bg']].forEach(([id, key]) => {
+    const inp = $('#' + id);
+    if (inp && document.activeElement !== inp) inp.value = normHexColor(cc[key]) || DEFAULT_CUSTOM[key];
+  });
+}
+
 let setHabitsDraft = [];
 function settingsHabitRowsHtml() {
   return setHabitsDraft.map((h, i) => `<div class="set-habit-row">
@@ -4083,6 +4162,7 @@ function settingsHabitRowsHtml() {
 function renderSettings() {
   const ov = $('#settingsOverlay');
   if (!ov) return;
+  paletteDraft = { palette: PALETTE_IDS.includes(state.palette) ? state.palette : 'ember', custom: { accent: normHexColor(state.customColors && state.customColors.accent) || DEFAULT_CUSTOM.accent, accent2: normHexColor(state.customColors && state.customColors.accent2) || DEFAULT_CUSTOM.accent2, bg: normHexColor(state.customColors && state.customColors.bg) || DEFAULT_CUSTOM.bg } };
   const selected = new Set(state.visibleCards || ALL_CARDS);
   const checks = ALL_CARDS.map(k => `
     <label class="onboard-card">
@@ -4092,7 +4172,26 @@ function renderSettings() {
   ov.innerHTML = `
     <div class="onboard-box settings-box">
       <h2>Settings</h2>
-      <p>Change your name, goals, habits and Today cards.</p>
+      <p>Change your name, colours, goals, habits and Today cards.</p>
+      <div class="set-section">
+        <div class="day-sub">Colour palette</div>
+        <div class="palette-grid" id="setPaletteGrid">${paletteSettingsHtml()}</div>
+        <div class="palette-custom" id="setCustomBox" ${paletteDraft.palette === 'custom' ? '' : 'hidden'}>
+          <div class="palette-custom-grid">
+            <label class="palette-color">Main colour
+              <input type="color" id="setCustomAccent" value="${paletteDraft.custom.accent}" aria-label="Main colour" />
+            </label>
+            <label class="palette-color">Second colour
+              <input type="color" id="setCustomAccent2" value="${paletteDraft.custom.accent2}" aria-label="Second colour" />
+            </label>
+            <label class="palette-color">Background
+              <input type="color" id="setCustomBg" value="${paletteDraft.custom.bg}" aria-label="Background colour" />
+            </label>
+          </div>
+          <p class="palette-note">Pick any three colours. Text, cards and borders adjust to stay readable. Works in dark and light mode.</p>
+        </div>
+        <p class="palette-note">Each pre-built palette works in dark and light mode. The preview changes at once. Press Save settings to keep it.</p>
+      </div>
       <div class="set-section">
         <div class="day-sub">Your name</div>
         <label class="onboard-field">Name
@@ -4139,10 +4238,14 @@ function openSettings() {
   setHabitsDraft = (state.habits || []).map(h => Object.assign({}, h));
   renderSettings();
 }
-function closeSettings() {
+function closeSettings(keepPreview) {
   const ov = $('#settingsOverlay');
   if (ov) { ov.hidden = true; ov.innerHTML = ''; }
   setHabitsDraft = [];
+  if (!keepPreview) {
+    paletteDraft = null;
+    applyTheme();
+  }
 }
 function collectSettingsHabitInputs() {
   $$('#setHabitRows [data-si]').forEach(inp => {
@@ -4169,9 +4272,19 @@ function saveSettings() {
     return Object.assign({}, h, { id, name: h.name });
   });
   state.visibleCards = checked;
-  save(); syncName();
-  closeSettings();
-  renderToday(); renderWeek(true); renderWheel(); renderStats();
+  if (paletteDraft) {
+    state.palette = PALETTE_IDS.includes(paletteDraft.palette) ? paletteDraft.palette : 'ember';
+    state.customColors = {
+      accent: normHexColor(paletteDraft.custom.accent) || DEFAULT_CUSTOM.accent,
+      accent2: normHexColor(paletteDraft.custom.accent2) || DEFAULT_CUSTOM.accent2,
+      bg: normHexColor(paletteDraft.custom.bg) || DEFAULT_CUSTOM.bg
+    };
+  }
+  paletteDraft = null;
+  save(); syncName(); applyTheme();
+  closeSettings(true);
+  renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs();
+  if (typeof renderSquad === 'function') renderSquad();
   toast('Settings saved.');
 }
 function bindSettings() {
@@ -4182,7 +4295,13 @@ function bindSettings() {
     const el = e.target.closest('[data-set]');
     if (!el) return;
     const kind = el.dataset.set;
-    if (kind === 'habit-del') {
+    if (kind === 'palette') {
+      const id = el.dataset.id;
+      if (!PALETTE_IDS.includes(id) || !paletteDraft) return;
+      paletteDraft.palette = id;
+      applyColorScheme(paletteDraft.palette, paletteDraft.custom, state.theme);
+      syncPaletteUI();
+    } else if (kind === 'habit-del') {
       collectSettingsHabitInputs();
       setHabitsDraft.splice(+el.dataset.i, 1);
       const box = $('#setHabitRows'); if (box) box.innerHTML = settingsHabitRowsHtml();
@@ -4196,6 +4315,18 @@ function bindSettings() {
       const box = $('#setHabitRows'); if (box) box.innerHTML = settingsHabitRowsHtml();
       if (inp) inp.focus();
     }
+  });
+  ov.addEventListener('input', e => {
+    const id = e.target && e.target.id;
+    if (!id || !paletteDraft) return;
+    const key = id === 'setCustomAccent' ? 'accent' : (id === 'setCustomAccent2' ? 'accent2' : (id === 'setCustomBg' ? 'bg' : ''));
+    if (!key) return;
+    const h = normHexColor(e.target.value);
+    if (!h) return;
+    paletteDraft.custom[key] = h;
+    paletteDraft.palette = 'custom';
+    applyColorScheme('custom', paletteDraft.custom, state.theme);
+    syncPaletteUI();
   });
   ov.addEventListener('keydown', e => {
     if (e.key === 'Escape') closeSettings();
@@ -4373,17 +4504,160 @@ function toggleReminders() {
   } else toast(okMsg);
 }
 
+/* ---------- colour palettes ---------- */
+const CUSTOM_VAR_KEYS = ['--bg', '--panel', '--panel-2', '--panel-3', '--line', '--line-strong', '--text', '--muted', '--dim', '--accent', '--accent-2', '--accent-3', '--shadow', '--p-base', '--p-bg-a', '--p-bg-b', '--p-bg-c', '--p-glow-a', '--p-glow-b', '--p-card', '--p-card-2', '--p-surface', '--p-field', '--p-opt', '--p-modal', '--p-topbar', '--p-tabs', '--p-ghost', '--p-ghost-hover', '--p-tab-active', '--p-tab-ink', '--p-grad', '--p-hero', '--p-hero-glow', '--p-hero-ink', '--p-hero-accent', '--p-ink', '--p-rgb', '--p-rgb2', '--p-heat0', '--p-heat1', '--p-heat2', '--p-heat3', '--p-heat4'];
+function hxRgb(h) { const c = normHexColor(h) || '#000000'; return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]; }
+function rgbHx(rgb) { return '#' + rgb.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join(''); }
+function rgbMix(a, b, t) { const A = Array.isArray(a) ? a : hxRgb(a), B = Array.isArray(b) ? b : hxRgb(b); return [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t]; }
+function hxLight(c, t) { return rgbHx(rgbMix(c, [255, 255, 255], t)); }
+function hxDark(c, t) { return rgbHx(rgbMix(c, [0, 0, 0], t)); }
+function rgbCsv(c) { const rgb = Array.isArray(c) ? c : hxRgb(c); return rgb.map(v => Math.max(0, Math.min(255, Math.round(v)))).join(','); }
+function rgbaC(c, a) { return 'rgba(' + rgbCsv(c) + ',' + a + ')'; }
+function rgbLum(c) { const [r, g, b] = Array.isArray(c) ? c : hxRgb(c); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; }
+function contrastRatio(a, b) {
+  const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const l1 = 0.2126 * lin(a[0]) + 0.7152 * lin(a[1]) + 0.0722 * lin(a[2]);
+  const l2 = 0.2126 * lin(b[0]) + 0.7152 * lin(b[1]) + 0.0722 * lin(b[2]);
+  const hi = Math.max(l1, l2), lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+}
+function bestInk(hex) {
+  const bg = hxRgb(hex);
+  return contrastRatio(hxRgb('#14121a'), bg) >= contrastRatio([255, 255, 255], bg) ? '#14121a' : '#ffffff';
+}
+function customPaletteTokens(cc, theme) {
+  const accent = normHexColor(cc.accent) || DEFAULT_CUSTOM.accent;
+  const accent2 = normHexColor(cc.accent2) || DEFAULT_CUSTOM.accent2;
+  const bg = normHexColor(cc.bg) || DEFAULT_CUSTOM.bg;
+  const t = {};
+  const isLightLook = theme === 'light' || rgbLum(bg) >= 0.5;
+  if (!isLightLook) {
+    const text = rgbHx(rgbMix('#ffffff', accent2, 0.06));
+    const ink = bestInk(rgbHx(rgbMix(accent, accent2, 0.5)));
+    t['--bg'] = bg;
+    t['--panel'] = rgbaC(hxLight(bg, 0.12), .58);
+    t['--panel-2'] = rgbaC(hxDark(bg, 0.10), .70);
+    t['--panel-3'] = rgbaC(hxLight(bg, 0.18), .50);
+    t['--line'] = rgbaC(accent2, .14);
+    t['--line-strong'] = rgbaC(accent2, .30);
+    t['--text'] = text;
+    t['--muted'] = rgbHx(rgbMix(text, bg, 0.30));
+    t['--dim'] = rgbHx(rgbMix(text, bg, 0.50));
+    t['--accent'] = accent;
+    t['--accent-2'] = accent2;
+    t['--accent-3'] = hxLight(accent2, 0.35);
+    t['--shadow'] = '0 24px 50px -26px rgba(0,0,0,.85)';
+    t['--p-base'] = hxDark(bg, 0.50);
+    t['--p-bg-a'] = hxLight(bg, 0.06);
+    t['--p-bg-b'] = bg;
+    t['--p-bg-c'] = hxDark(bg, 0.35);
+    t['--p-glow-a'] = rgbaC(accent, .30);
+    t['--p-glow-b'] = rgbaC(accent2, .16);
+    t['--p-card'] = `linear-gradient(158deg,${rgbaC(hxLight(bg, 0.16), .58)} 0%,${rgbaC(hxLight(bg, 0.05), .68)} 52%,${rgbaC(hxDark(bg, 0.20), .74)} 100%)`;
+    t['--p-card-2'] = `linear-gradient(158deg,${rgbaC(hxLight(bg, 0.22), .60)} 0%,${rgbaC(hxDark(bg, 0.22), .76)} 100%)`;
+    t['--p-surface'] = rgbaC(hxLight(bg, 0.12), .50);
+    t['--p-field'] = rgbaC(hxDark(bg, 0.25), .55);
+    t['--p-opt'] = hxDark(bg, 0.12);
+    t['--p-modal'] = `linear-gradient(158deg,${rgbaC(hxLight(bg, 0.14), .97)} 0%,${rgbaC(hxDark(bg, 0.20), .98)} 100%)`;
+    t['--p-topbar'] = `linear-gradient(180deg,${rgbaC(hxDark(bg, 0.10), .88)},${rgbaC(hxDark(bg, 0.10), .42)} 78%,transparent)`;
+    t['--p-tabs'] = rgbaC(hxLight(bg, 0.18), .66);
+    t['--p-ghost'] = rgbaC(hxLight(bg, 0.18), .62);
+    t['--p-ghost-hover'] = rgbaC(hxLight(bg, 0.28), .76);
+    t['--p-tab-active'] = `linear-gradient(135deg,${hxLight(accent2, 0.45)} 0%,${hxLight(accent2, 0.15)} 45%,${hxLight(accent, 0.10)} 100%)`;
+    t['--p-tab-ink'] = bestInk(hxLight(accent2, 0.2));
+    t['--p-grad'] = `linear-gradient(135deg,${hxLight(accent2, 0.22)} 0%,${hxLight(accent, 0.06)} 42%,${accent} 100%)`;
+    t['--p-hero'] = `radial-gradient(120% 130% at 88% -10%,${rgbaC(hxLight(accent2, 0.5), .42)},transparent 46%),linear-gradient(135deg,${hxLight(accent, 0.10)} 0%,${accent} 34%,${hxDark(accent, 0.32)} 68%,${hxDark(accent, 0.62)} 100%)`;
+    t['--p-hero-glow'] = rgbaC(accent, .58);
+    t['--p-hero-ink'] = '#ffffff';
+    t['--p-hero-accent'] = hxLight(accent2, 0.40);
+    t['--p-ink'] = ink;
+    t['--p-rgb'] = rgbCsv(accent);
+    t['--p-rgb2'] = rgbCsv(accent2);
+    t['--p-heat0'] = rgbaC(accent2, .12);
+    t['--p-heat1'] = rgbHx(rgbMix(bg, accent, 0.28));
+    t['--p-heat2'] = rgbHx(rgbMix(bg, accent, 0.52));
+    t['--p-heat3'] = rgbHx(rgbMix(hxDark(bg, 0.1), accent, 0.76));
+    t['--p-heat4'] = `linear-gradient(135deg,${hxLight(accent2, 0.10)},${accent})`;
+  } else {
+    const paper = theme === 'light' && rgbLum(bg) < 0.5 ? hxLight(bg, 0.91) : bg;
+    const at = hxDark(accent, 0.22);
+    const text = rgbHx(rgbMix('#17151b', at, 0.06));
+    const ink = bestInk(rgbHx(rgbMix(accent, accent2, 0.5)));
+    t['--bg'] = paper;
+    t['--panel'] = rgbaC(hxLight(paper, 0.60), .80);
+    t['--panel-2'] = rgbaC(hxLight(paper, 0.45), .90);
+    t['--panel-3'] = rgbaC(hxLight(paper, 0.30), .75);
+    t['--line'] = rgbaC(at, .16);
+    t['--line-strong'] = rgbaC(at, .32);
+    t['--text'] = text;
+    t['--muted'] = rgbHx(rgbMix(text, paper, 0.38));
+    t['--dim'] = rgbHx(rgbMix(text, paper, 0.56));
+    t['--accent'] = accent;
+    t['--accent-2'] = at;
+    t['--accent-3'] = hxDark(accent, 0.38);
+    t['--shadow'] = `0 22px 46px -26px rgba(${rgbCsv(at)},.26)`;
+    t['--p-base'] = paper;
+    t['--p-bg-a'] = hxLight(paper, 0.55);
+    t['--p-bg-b'] = paper;
+    t['--p-bg-c'] = hxDark(paper, 0.05);
+    t['--p-glow-a'] = rgbaC(accent, .24);
+    t['--p-glow-b'] = rgbaC(accent2, .18);
+    t['--p-card'] = `linear-gradient(158deg,${rgbaC(hxLight(paper, 0.78), .96)} 0%,${rgbaC(hxLight(paper, 0.55), .93)} 52%,${rgbaC(hxLight(paper, 0.32), .95)} 100%)`;
+    t['--p-card-2'] = `linear-gradient(158deg,${rgbaC(hxLight(paper, 0.70), .96)} 0%,${rgbaC(hxLight(paper, 0.28), .93)} 100%)`;
+    t['--p-surface'] = rgbaC(hxLight(paper, 0.62), .84);
+    t['--p-field'] = hxLight(paper, 0.76);
+    t['--p-opt'] = hxLight(paper, 0.82);
+    t['--p-modal'] = `linear-gradient(158deg,${hxLight(paper, 0.82)} 0%,${hxLight(paper, 0.40)} 100%)`;
+    t['--p-topbar'] = `linear-gradient(180deg,${rgbaC(hxLight(paper, 0.72), .94)},${rgbaC(hxLight(paper, 0.72), .74)} 78%,transparent)`;
+    t['--p-tabs'] = rgbaC(hxLight(paper, 0.78), .88);
+    t['--p-ghost'] = rgbaC(hxLight(paper, 0.78), .88);
+    t['--p-ghost-hover'] = '#ffffff';
+    t['--p-tab-active'] = `linear-gradient(135deg,${hxLight(accent2, 0.50)} 0%,${hxLight(accent2, 0.22)} 45%,${hxLight(accent, 0.12)} 100%)`;
+    t['--p-tab-ink'] = bestInk(hxLight(accent2, 0.25));
+    t['--p-grad'] = `linear-gradient(135deg,${hxLight(accent2, 0.10)} 0%,${accent} 45%,${hxDark(accent, 0.18)} 100%)`;
+    t['--p-hero'] = `radial-gradient(120% 130% at 88% -10%,rgba(255,255,255,.28),transparent 46%),linear-gradient(135deg,${hxLight(accent, 0.08)} 0%,${accent} 34%,${hxDark(accent, 0.28)} 68%,${hxDark(accent, 0.55)} 100%)`;
+    t['--p-hero-glow'] = rgbaC(accent, .42);
+    t['--p-hero-ink'] = '#ffffff';
+    t['--p-hero-accent'] = hxLight(accent2, 0.55);
+    t['--p-ink'] = ink;
+    t['--p-rgb'] = rgbCsv(accent);
+    t['--p-rgb2'] = rgbCsv(accent2);
+    t['--p-heat0'] = rgbaC(accent, .10);
+    t['--p-heat1'] = rgbHx(rgbMix(paper, accent, 0.22));
+    t['--p-heat2'] = rgbHx(rgbMix(paper, accent, 0.45));
+    t['--p-heat3'] = rgbHx(rgbMix(paper, accent, 0.72));
+    t['--p-heat4'] = `linear-gradient(135deg,${hxLight(accent2, 0.15)},${accent})`;
+  }
+  return t;
+}
+function applyColorScheme(paletteId, customColors, theme) {
+  const root = document.documentElement;
+  CUSTOM_VAR_KEYS.forEach(k => root.style.removeProperty(k));
+  const id = PALETTE_IDS.includes(paletteId) ? paletteId : 'ember';
+  if (id === 'custom') {
+    const vars = customPaletteTokens(customColors || DEFAULT_CUSTOM, theme);
+    Object.keys(vars).forEach(k => root.style.setProperty(k, vars[k]));
+  }
+  root.dataset.palette = id;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) {
+    let bg = '';
+    if (id !== 'ember') bg = normHexColor(getComputedStyle(root).getPropertyValue('--p-bg-b').trim());
+    meta.setAttribute('content', bg || (theme === 'light' ? '#fff6ec' : '#ff5b1f'));
+  }
+}
 function applyTheme() {
   const light = state.theme === 'light';
   document.documentElement.dataset.theme = light ? 'light' : 'dark';
+  const ov = $('#settingsOverlay');
+  const previewing = !!(paletteDraft && ov && !ov.hidden);
+  applyColorScheme(previewing ? paletteDraft.palette : (state.palette || 'ember'), previewing ? paletteDraft.custom : (state.customColors || DEFAULT_CUSTOM), state.theme);
   const tb = $('#themeBtn');
   if (tb) {
     tb.innerHTML = icon(light ? 'moon' : 'sun');
     const label = light ? 'Switch to dark mode' : 'Switch to light mode';
     tb.title = label; tb.setAttribute('aria-label', label);
   }
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', light ? '#fff6ec' : '#ff5b1f');
 }
 function toggleTheme() {
   state.theme = state.theme === 'light' ? 'dark' : 'light';
@@ -4442,7 +4716,7 @@ function init() {
     state = defaultState();
     weekOffset = 0; weekScroll = null;
     planFormOpen = false; goalForm = null; waterPrev = null; reviewOpenKey = null; eventForm = null; renderEventForm();
-    save(); syncName();
+    save(); syncName(); applyTheme();
     renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs(); renderSquad();
     if (!state.onboarded) showOnboarding();
     const undoReset = () => {
@@ -4452,7 +4726,7 @@ function init() {
         if (!old || typeof old !== 'object') { toast('Could not undo the reset.'); return; }
         state = hydrateState(migrate(old), true);
         weekOffset = 0; weekScroll = null;
-        save(); syncName(); closeOnboarding();
+        save(); syncName(); applyTheme(); closeOnboarding();
         renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs(); renderSquad();
         toast('Reset undone. Your data is back.');
       } catch (err) { toast('Could not undo the reset.'); }

@@ -47,7 +47,7 @@ async function makeNoteCode(session, toPin, text) {
 }
 async function readNoteCode(text) {
   const m = String(text || '').match(/N1\.[A-Za-z0-9_-]+/);
-  if (!m || !hasNoteCrypto()) return null;
+  if (!m || m[0].length > 20000 || !hasNoteCrypto()) return null;
   try {
     const bytes = b64uToBytes(m[0].slice(3));
     if (bytes.length < 16 + 12 + 17) return null;
@@ -98,7 +98,7 @@ function parseSessionToken(tok) {
 }
 function parseSessionCode(text) {
   const m = String(text || '').match(/G1\.[A-Za-z0-9_-]+/);
-  return m ? parseSessionToken(m[0]) : null;
+  return m && m[0].length <= 20000 ? parseSessionToken(m[0]) : null;
 }
 
 /* ---------- data ---------- */
@@ -107,7 +107,7 @@ function normalizeSessions(list) {
   const out = [];
   list.forEach(raw => {
     if (!raw || typeof raw !== 'object') return;
-    const key = String(raw.key || raw.id || uid()).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24) || uid();
+    const key = (txt(raw.key) || txt(raw.id) || uid()).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24) || uid();
     const start = isDateKeyStr(raw.start) ? raw.start : dateKey(TODAY);
     let end = isDateKeyStr(raw.end) ? raw.end : dateKey(addDays(TODAY, 6));
     if (parseKey(end) < parseKey(start)) end = start;
@@ -118,7 +118,7 @@ function normalizeSessions(list) {
     if (raw.members && typeof raw.members === 'object' && !Array.isArray(raw.members)) {
       Object.keys(raw.members).forEach(pin => {
         const m = raw.members[pin];
-        const p = String(pin).toUpperCase();
+        const p = txt(pin).toUpperCase();
         if (!m || typeof m !== 'object' || !/^[A-Z0-9]{1,4}-[A-Z0-9]{4}$/.test(p)) return;
         const d = {};
         if (m.d && typeof m.d === 'object' && !Array.isArray(m.d)) {
@@ -126,7 +126,7 @@ function normalizeSessions(list) {
         }
         members[p] = {
           p,
-          n: String(m.n || '').replace(/\s+/g, ' ').trim().slice(0, 40),
+          n: txt(m.n).replace(/\s+/g, ' ').trim().slice(0, 40),
           u: Number(m.u) || null,
           g: Array.isArray(m.g) ? m.g.slice(0, 3).map(x => clamp(Number(x) || 0, 0, 9999)) : [8, 30, 8],
           d,
@@ -136,30 +136,30 @@ function normalizeSessions(list) {
     }
     const cleanNote = (n, dir) => {
       if (!n || typeof n !== 'object') return null;
-      const text = String(n.text || '').slice(0, 500);
+      const text = txt(n.text).slice(0, 500);
       if (!text.trim()) return null;
       const o = {
-        id: String(n.id || uid()).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24) || uid(),
+        id: (txt(n.id) || uid()).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24) || uid(),
         at: Number(n.at) || Date.now(),
         text
       };
       if (dir === 'sent') {
-        o.to = String(n.to || '').toUpperCase();
-        o.toName = String(n.toName || '').replace(/\s+/g, ' ').trim().slice(0, 40);
-        o.code = String(n.code || '');
+        o.to = txt(n.to).toUpperCase();
+        o.toName = txt(n.toName).replace(/\s+/g, ' ').trim().slice(0, 40);
+        o.code = txt(n.code).slice(0, 20000);
       } else {
-        o.from = String(n.from || '').toUpperCase().slice(0, 12);
-        o.fromName = String(n.fromName || 'Host').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Host';
+        o.from = txt(n.from).toUpperCase().slice(0, 12);
+        o.fromName = (txt(n.fromName) || 'Host').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Host';
       }
       return o;
     };
     out.push({
-      id: String(raw.id || uid()),
+      id: String(raw.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || uid(),
       key,
       role: raw.role === 'host' ? 'host' : 'student',
-      title: String(raw.title || 'Group session').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Group session',
-      hostPin: String(raw.hostPin || '').toUpperCase().slice(0, 12),
-      hostName: String(raw.hostName || '').replace(/\s+/g, ' ').trim().slice(0, 40),
+      title: (txt(raw.title) || 'Group session').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Group session',
+      hostPin: txt(raw.hostPin).toUpperCase().slice(0, 12),
+      hostName: txt(raw.hostName).replace(/\s+/g, ' ').trim().slice(0, 40),
       start, end, goals, tasks,
       myDone: Array.isArray(raw.myDone) ? raw.myDone.map(String).filter(id => taskIds.has(id)) : [],
       members,

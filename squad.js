@@ -14,6 +14,7 @@ const PIN_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 let squadFormOpen = false;
 let joinFormOpen = false;
 let codeReveal = '';
+function txt(v) { return typeof v === 'string' ? v : (typeof v === 'number' && isFinite(v) ? String(v) : ''); }
 
 function myName() { return ((state.name || '').trim()) || 'Riya'; }
 function makePin(name) {
@@ -29,7 +30,6 @@ function ensureProfilePin() {
   }
   return state.profilePin;
 }
-function isDateKeyStr(k) { return typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && !isNaN(parseKey(k).getTime()); }
 function shortDay(k) { const d = parseKey(k); return `${d.getDate()} ${MON_TITLE[d.getMonth()]}`; }
 
 /* ---------- codes: base64url JSON ---------- */
@@ -51,8 +51,8 @@ function cleanTasks(raw) {
   const out = [];
   raw.forEach(t => {
     let id = '', text = '';
-    if (Array.isArray(t)) { id = String(t[0] || ''); text = String(t[1] || ''); }
-    else if (t && typeof t === 'object') { id = String(t.id || ''); text = String(t.text || ''); }
+    if (Array.isArray(t)) { id = txt(t[0]); text = txt(t[1]); }
+    else if (t && typeof t === 'object') { id = txt(t.id); text = txt(t.text); }
     id = id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
     text = text.replace(/\s+/g, ' ').trim().slice(0, 140);
     if (!id) id = uid();
@@ -92,7 +92,7 @@ function parseInviteToken(tok) {
 }
 function parseInviteCode(text) {
   const m = String(text || '').match(/SQ1\.[A-Za-z0-9_-]+/);
-  return m ? parseInviteToken(m[0]) : null;
+  return m && m[0].length <= 20000 ? parseInviteToken(m[0]) : null;
 }
 
 function makeUpdateCode(sq) {
@@ -129,7 +129,7 @@ function parseUpdateToken(tok) {
   } catch (e) { return null; }
 }
 function applyUpdateTokens(text) {
-  const tokens = String(text || '').match(/U1\.[A-Za-z0-9_-]+/g) || [];
+  const tokens = (String(text || '').match(/U1\.[A-Za-z0-9_-]+/g) || []).filter(t => t.length <= 20000).slice(0, 50);
   if (!tokens.length) return { added: 0, updated: 0, unknown: 0, old: 0, invalid: 0 };
   const res = { added: 0, updated: 0, unknown: 0, old: 0, invalid: 0 };
   let changed = false;
@@ -157,7 +157,7 @@ function normalizeSquads(list) {
   const out = [];
   list.forEach(raw => {
     if (!raw || typeof raw !== 'object') return;
-    const key = String(raw.key || raw.id || uid()).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24) || uid();
+    const key = (txt(raw.key) || txt(raw.id) || uid()).replace(/[^a-zA-Z0-9]/g, '').slice(0, 24) || uid();
     const start = isDateKeyStr(raw.start) ? raw.start : dateKey(TODAY);
     let end = isDateKeyStr(raw.end) ? raw.end : dateKey(addDays(TODAY, 6));
     if (parseKey(end) < parseKey(start)) end = start;
@@ -168,24 +168,36 @@ function normalizeSquads(list) {
     if (raw.members && typeof raw.members === 'object' && !Array.isArray(raw.members)) {
       Object.keys(raw.members).forEach(pin => {
         const m = raw.members[pin];
-        const p = String(pin).toUpperCase();
+        const p = txt(pin).toUpperCase();
         if (!m || typeof m !== 'object' || !/^[A-Z0-9]{1,4}-[A-Z0-9]{4}$/.test(p)) return;
         members[p] = {
           p,
-          n: String(m.n || '').replace(/\s+/g, ' ').trim().slice(0, 40),
+          n: txt(m.n).replace(/\s+/g, ' ').trim().slice(0, 40),
           u: Number(m.u) || null,
           g: Array.isArray(m.g) ? m.g.slice(0, 3).map(x => clamp(Number(x) || 0, 0, 9999)) : [8, 30, 8],
-          d: (m.d && typeof m.d === 'object' && !Array.isArray(m.d)) ? m.d : {},
+          d: (() => {
+            const clean = {};
+            if (m.d && typeof m.d === 'object' && !Array.isArray(m.d)) {
+              Object.keys(m.d).slice(0, 70).forEach(k => {
+                if (!isDateKeyStr(k)) return;
+                const e = m.d[k];
+                if (!Array.isArray(e)) return;
+                const w = clamp(Number(e[0]) || 0, 0, 40), s = clamp(Number(e[1]) || 0, 0, 24), mm = clamp(Number(e[2]) || 0, 0, 2000), h = clamp(Number(e[3]) || 0, 0, 60);
+                if (w || s || mm || h) clean[k] = [w, Math.round(s * 10) / 10, mm, Math.round(h)];
+              });
+            }
+            return clean;
+          })(),
           t: Array.isArray(m.t) ? m.t.map(String).filter(id => taskIds.has(id)) : []
         };
       });
     }
     out.push({
-      id: String(raw.id || uid()),
+      id: String(raw.id || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || uid(),
       key,
-      name: String(raw.name || 'Squad').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Squad',
+      name: (txt(raw.name) || 'Squad').replace(/\s+/g, ' ').trim().slice(0, 40) || 'Squad',
       start, end, metrics, tasks,
-      owner: { pin: String((raw.owner && raw.owner.pin) || '').toUpperCase(), name: String((raw.owner && raw.owner.name) || '').slice(0, 40) },
+      owner: { pin: txt(raw.owner && raw.owner.pin).toUpperCase(), name: txt(raw.owner && raw.owner.name).slice(0, 40) },
       myDone: Array.isArray(raw.myDone) ? raw.myDone.map(String).filter(id => taskIds.has(id)) : [],
       members,
       createdAt: Number(raw.createdAt) || Date.now()

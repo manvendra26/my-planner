@@ -8,6 +8,7 @@ const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const pad = n => String(n).padStart(2, '0');
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function safeText(v) { return typeof v === 'string' ? v : (typeof v === 'number' && isFinite(v) ? String(v) : ''); }
 const uid = () => 'id' + Math.random().toString(36).slice(2, 9);
 const avg = arr => arr.reduce((a, b) => a + b, 0) / (arr.length || 1);
 const sum = arr => arr.reduce((a, b) => a + b, 0);
@@ -69,6 +70,22 @@ function refreshToday() {
   DOW_IDX = (TODAY.getDay() + 6) % 7;
 }
 function isDateKeyStr(k) { return typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k) && !isNaN(parseKey(k).getTime()); }
+const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
+function safeId(v, fallback) { const s = safeText(v); return SAFE_ID_RE.test(s) ? s : (fallback || uid()); }
+function hasDangerousKeys(v, depth = 0) {
+  if (!v || typeof v !== 'object' || depth > 10) return false;
+  if (Array.isArray(v)) return v.some(x => hasDangerousKeys(x, depth + 1));
+  return Object.keys(v).some(k => BAD_KEYS.has(k) || hasDangerousKeys(v[k], depth + 1));
+}
+function stripDangerousKeys(v, depth = 0) {
+  if (v === null || typeof v !== 'object') return v;
+  if (depth > 10) return null;
+  if (Array.isArray(v)) return v.map(x => stripDangerousKeys(x, depth + 1));
+  const out = {};
+  Object.keys(v).forEach(k => { if (!BAD_KEYS.has(k)) out[k] = stripDangerousKeys(v[k], depth + 1); });
+  return out;
+}
 const WEEK_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 const addDays = (d, n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() + n); return x; };
@@ -362,7 +379,7 @@ function ensureWheelIds(wheel) {
   wheel.forEach((w, i) => {
     if (!w || typeof w !== 'object') return;
     let id = typeof w.id === 'string' ? w.id.trim() : '';
-    if (!id || used.has(id)) {
+    if (!id || !SAFE_ID_RE.test(id) || used.has(id)) {
       let n = i + 1;
       do { id = 'w' + n; n++; } while (used.has(id));
       w.id = id;
@@ -463,8 +480,8 @@ function migrate(saved) {
       sleep: clamp(+d.sleep || 0, 0, 24),
       move: clamp(+d.move || 0, 0, 2000),
       read: clamp(Math.round(+d.read || 0), 0, 10000),
-      mood: d.mood == null ? null : +d.mood,
-      habitsDone: Array.isArray(d.habitsDone) ? d.habitsDone.filter(Boolean) : []
+      mood: d.mood == null || !isFinite(+d.mood) ? null : clamp(Math.round(+d.mood), 0, 4),
+      habitsDone: Array.isArray(d.habitsDone) ? d.habitsDone.filter(x => typeof x === 'string').slice(0, 100) : []
     };
   });
   s.days = norm;
@@ -499,6 +516,108 @@ function migrate(saved) {
   return s;
 }
 
+function sanitizeStateData(s) {
+  s.name = safeText(s.name).replace(/\s+/g, ' ').trim().slice(0, 40);
+  s.brainDump = typeof s.brainDump === 'string' ? s.brainDump.slice(0, 20000) : '';
+  s.brainChips = Array.isArray(s.brainChips) ? s.brainChips.map(x => safeText(x).trim().slice(0, 60)).filter(Boolean).slice(0, 12) : [];
+  s.waterGoal = clamp(Math.round(+s.waterGoal || 8), 1, 20);
+  s.sleepGoal = clamp(Math.round((+s.sleepGoal || 8) * 2) / 2, 0.5, 12);
+  s.moveGoal = clamp(Math.round(+s.moveGoal || 30), 1, 600);
+  s.visibleCards = Array.isArray(s.visibleCards) ? Array.from(new Set(s.visibleCards.filter(k => ALL_CARDS.includes(k)))) : ALL_CARDS.slice();
+  if (!s.visibleCards.length) s.visibleCards = ALL_CARDS.slice();
+  s.profilePin = /^[A-Z0-9]{1,4}-[A-Z0-9]{4}$/.test(String(s.profilePin || '')) ? s.profilePin : '';
+  s.reading = Object.assign({}, s.reading || {});
+  s.reading.book = safeText(s.reading.book).slice(0, 120);
+  s.reading.author = safeText(s.reading.author).slice(0, 120);
+  s.reading.goal = clamp(Math.round(+s.reading.goal || 20), 1, 999);
+  s.reading.pages = clamp(Math.round(+s.reading.pages || 0), 0, 100000);
+  s.reading.minutesWeek = clamp(Math.round(+s.reading.minutesWeek || 0), 0, 100000);
+  s.y2027 = Object.assign({}, s.y2027 || {});
+  s.y2027.word = String(s.y2027.word || '').toUpperCase().replace(/[^A-Z0-9 '&-]/g, '').slice(0, 14);
+  s.y2027.quarters = Array.from({ length: 4 }, (_, i) => String((Array.isArray(s.y2027.quarters) && s.y2027.quarters[i]) || '').slice(0, 300));
+  s.y2027.goals = (Array.isArray(s.y2027.goals) ? s.y2027.goals : []).filter(g => g && typeof g === 'object' && !Array.isArray(g)).slice(0, 50).map(g => {
+    const goal = clamp(Math.round(+g.goal || 0), 1, 1e12);
+    const unit = safeText(g.unit).slice(0, 8) || 'times';
+    const o = { id: safeId(g.id), title: safeText(g.title).replace(/\s+/g, ' ').trim().slice(0, 120) || 'Goal', value: clamp(+g.value || 0, 0, goal), goal, unit };
+    const step = +g.step;
+    if (isFinite(step) && step > 0) o.step = step;
+    return o;
+  });
+  s.wheel = (Array.isArray(s.wheel) && s.wheel.length === 8 ? s.wheel : []).filter(w => w && typeof w === 'object').map(w => ({
+    id: w.id, name: safeText(w.name).trim().toUpperCase().slice(0, 14) || 'AREA', cur: clamp(Math.round(+w.cur || 0), 0, 10)
+  }));
+  if (s.wheel.length !== 8) { const fresh = emptyState(); s.wheel = fresh.wheel; }
+  else ensureWheelIds(s.wheel);
+  const usedIds = () => { const seen = new Set(); return () => { let id = ''; do { id = uid(); } while (seen.has(id)); seen.add(id); return id; }; };
+  const normId = (used, v) => { let id = safeId(v); while (used.has(id)) id = usedIds(); used.add(id); return id; };
+  const sT = new Set();
+  s.todos = (Array.isArray(s.todos) ? s.todos : []).filter(t => t && typeof t === 'object' && !Array.isArray(t)).slice(0, 500).map(t => {
+    const o = { id: normId(sT, t.id), text: safeText(t.text).replace(/\s+/g, ' ').trim().slice(0, 300) || 'Task', done: !!t.done };
+    if (isDateKeyStr(t.dueDate)) o.dueDate = t.dueDate;
+    if (t.deadline) { o.deadline = true; o.dueTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(t.dueTime || '')) ? t.dueTime : '09:00'; }
+    if (['high', 'med', 'low'].includes(t.priority)) o.priority = t.priority;
+    const rep = normalizeRepeat(t.repeat); if (rep !== 'none') o.repeat = rep;
+    if (typeof t.area === 'string' && t.area.trim()) o.area = t.area.trim().slice(0, 24);
+    if (typeof t.areaId === 'string' && SAFE_ID_RE.test(t.areaId)) o.areaId = t.areaId;
+    if (t.completedAt && isFinite(+t.completedAt)) o.completedAt = +t.completedAt;
+    if (t.deadlineDone) o.deadlineDone = true;
+    return o;
+  });
+  const sE = new Set();
+  s.events = (Array.isArray(s.events) ? s.events : []).filter(e => e && typeof e === 'object' && !Array.isArray(e)).slice(0, 500).map(e => {
+    const o = {
+      id: normId(sE, e.id), title: safeText(e.title).replace(/\s+/g, ' ').trim().slice(0, 120) || 'Event',
+      day: clamp(Math.round(+e.day || 0), 0, 6), start: clamp(Math.round((+e.start || 9) * 4) / 4, 6, 22.75),
+      dur: clamp(Math.round((+e.dur || 1) * 4) / 4, 0.25, 17), hot: !!e.hot
+    };
+    if (isDateKeyStr(e.date)) o.date = e.date;
+    if (typeof e.area === 'string' && e.area.trim()) o.area = e.area.trim().slice(0, 24);
+    if (typeof e.areaId === 'string' && SAFE_ID_RE.test(e.areaId)) o.areaId = e.areaId;
+    const rep = normalizeRepeat(e.repeat); if (rep !== 'none') o.repeat = rep;
+    return o;
+  });
+  const sH = new Set();
+  s.habits = (Array.isArray(s.habits) ? s.habits : []).filter(h => h && typeof h === 'object' && !Array.isArray(h)).slice(0, 60).map(h => {
+    const o = { id: normId(sH, h.id), name: safeText(h.name).replace(/\s+/g, ' ').trim().slice(0, 80) || 'Habit' };
+    if (typeof h.area === 'string' && h.area.trim()) o.area = h.area.trim().slice(0, 24);
+    if (typeof h.areaId === 'string' && SAFE_ID_RE.test(h.areaId)) o.areaId = h.areaId;
+    return o;
+  });
+  const sS = new Set();
+  s.streaks = (Array.isArray(s.streaks) ? s.streaks : []).filter(st => st && typeof st === 'object' && !Array.isArray(st)).slice(0, 100).map(st => ({
+    id: normId(sS, st.id), name: safeText(st.name).replace(/\s+/g, ' ').trim().slice(0, 80) || 'Streak',
+    days: clamp(Math.round(+st.days || 0), 0, 9999), goal: clamp(Math.round(+st.goal || 21), 1, 9999), lastLogged: isDateKeyStr(st.lastLogged) ? st.lastLogged : null
+  }));
+  s.plan = (Array.isArray(s.plan) ? s.plan : []).filter(p => p && typeof p === 'object' && !Array.isArray(p)).slice(0, 100).map(p => ({
+    t: safeText(p.t).slice(0, 10), label: safeText(p.label).slice(0, 20), title: safeText(p.title).replace(/\s+/g, ' ').trim().slice(0, 160) || 'Session', done: !!p.done
+  }));
+  s.top3 = (Array.isArray(s.top3) ? s.top3 : []).filter(x => x && typeof x === 'object' && !Array.isArray(x)).slice(0, 3).map(x => ({
+    text: safeText(x.text).replace(/\s+/g, ' ').trim().slice(0, 200), done: !!x.done
+  })).filter(x => x.text);
+  s.journal = (Array.isArray(s.journal) ? s.journal : []).filter(j => j && typeof j === 'object' && !Array.isArray(j)).slice(0, 500).map(j => ({
+    key: isDateKeyStr(j.key) ? j.key : '', date: safeText(j.date).slice(0, 40), text: safeText(j.text).slice(0, 2000)
+  })).filter(j => j.text.trim());
+  const sP = new Set();
+  s.projects = (Array.isArray(s.projects) ? s.projects : []).filter(p => p && typeof p === 'object' && !Array.isArray(p)).slice(0, 100).map(p => ({
+    id: normId(sP, p.id), title: safeText(p.title).replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled',
+    kind: ['event', 'syllabus', 'doc'].includes(p.kind) ? p.kind : 'doc', due: isDateKeyStr(p.due) ? p.due : null,
+    source: safeText(p.source).slice(0, 120), createdAt: +p.createdAt || Date.now(),
+    items: (Array.isArray(p.items) ? p.items : []).filter(it => it && typeof it === 'object' && !Array.isArray(it)).slice(0, 500).map(it => ({
+      id: safeId(it.id), text: safeText(it.text).replace(/\s+/g, ' ').trim().slice(0, 300), done: !!it.done
+    })).filter(it => it.text)
+  }));
+  if (!s.reviews || typeof s.reviews !== 'object' || Array.isArray(s.reviews)) s.reviews = {};
+  Object.keys(s.reviews).slice(0, 500).forEach(k => { if (!s.reviews[k] || typeof s.reviews[k] !== 'object') delete s.reviews[k]; });
+  s.lastBackup = isDateKeyStr(s.lastBackup) ? s.lastBackup : null;
+  s.backupSnooze = isDateKeyStr(s.backupSnooze) ? s.backupSnooze : null;
+  const notif = {};
+  Object.keys(s.notified && typeof s.notified === 'object' && !Array.isArray(s.notified) ? s.notified : {}).slice(0, 500).forEach(k => { const v = +s.notified[k]; if (isFinite(v)) notif[k] = v; });
+  s.notified = notif;
+  s.theme = s.theme === 'light' ? 'light' : 'dark';
+  s.remindersOn = !!s.remindersOn;
+  return s;
+}
+
 function hydrateState(saved, hadSaved) {
   const base = defaultState();
   const s = Object.assign({}, base, saved);
@@ -527,7 +646,7 @@ function hydrateState(saved, hadSaved) {
   s.theme = s.theme === 'light' ? 'light' : 'dark';
   s.remindersOn = !!s.remindersOn;
   if (!s.notified || typeof s.notified !== 'object' || Array.isArray(s.notified)) s.notified = {};
-  return s;
+  return sanitizeStateData(s);
 }
 function loadState() {
   const base = defaultState();
@@ -536,8 +655,8 @@ function loadState() {
     const hadSaved = !!raw;
     if (!raw) return base;
     const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return base;
-    const saved = migrate(parsed);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return base;
+    const saved = migrate(stripDangerousKeys(parsed));
     const s = hydrateState(saved, hadSaved);
     try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* storage blocked */ }
     return s;
@@ -595,8 +714,17 @@ function backupBarHtml() {
 }
 function validateImportState(obj) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, error: 'The file is not a planner backup.' };
-  const known = ['name', 'days', 'todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'wheel', 'y2027', 'reading', 'reviews', 'visibleCards', 'brainDump', 'brainChips', 'waterGoal', 'sleepGoal', 'moveGoal', 'projects', 'squads', 'sessions', 'profilePin', 'waterWeek', 'sleepWeek', 'moveWeek'];
+  if (hasDangerousKeys(obj)) return { ok: false, error: 'The file has unsafe field names.' };
+  const known = ['name', 'days', 'todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'wheel', 'y2027', 'reading', 'reviews', 'visibleCards', 'brainDump', 'brainChips', 'waterGoal', 'sleepGoal', 'moveGoal', 'projects', 'squads', 'sessions', 'profilePin', 'waterWeek', 'sleepWeek', 'moveWeek', 'theme', 'remindersOn', 'notified', 'onboarded', 'lastBackup', 'backupSnooze', 'schemaVersion'];
   if (!known.some(k => k in obj)) return { ok: false, error: 'No planner fields found in this file.' };
+  for (const k of ['waterGoal', 'sleepGoal', 'moveGoal']) {
+    if (k in obj && (typeof obj[k] !== 'number' || !isFinite(obj[k]))) return { ok: false, error: `"${k}" must be a number.` };
+  }
+  for (const k of ['brainDump', 'profilePin']) {
+    if (k in obj && typeof obj[k] !== 'string') return { ok: false, error: `"${k}" must be text.` };
+  }
+  if ('theme' in obj && obj.theme !== 'light' && obj.theme !== 'dark') return { ok: false, error: '"theme" must be light or dark.' };
+  if ('notified' in obj && (!obj.notified || typeof obj.notified !== 'object' || Array.isArray(obj.notified))) return { ok: false, error: '"notified" has the wrong shape.' };
   if ('schemaVersion' in obj && (typeof obj.schemaVersion !== 'number' || !isFinite(obj.schemaVersion) || obj.schemaVersion < 1)) return { ok: false, error: 'schemaVersion is not valid.' };
   for (const k of ['todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'projects', 'brainChips', 'squads', 'sessions']) {
     if (k in obj && !Array.isArray(obj[k])) return { ok: false, error: `"${k}" must be a list.` };
@@ -646,6 +774,7 @@ function applyImportedState(parsed) {
   toast('Backup imported.');
 }
 function handleImportText(text, fileName) {
+  if (String(text || '').length > 5 * 1024 * 1024) { toast('That backup file is too large.'); return; }
   let parsed;
   try { parsed = JSON.parse(text); } catch (e) { toast('That file is not valid JSON.'); return; }
   const check = validateImportState(parsed);
@@ -3431,6 +3560,7 @@ function parseDocument(raw, fileName) {
         if (!/[a-z]/i.test(l) || l.length < 3) continue;
         if (l.toLowerCase() === h.tag.toLowerCase()) continue;
         if (DOC_NOISE_RE.test(l) || DOC_BOILER_RE.test(l)) continue;
+        if (/^(due|deadline|submit|submission|last date|exam|test|quiz|assignment|date)\b/i.test(l)) continue;
         splitTopicLine(l).forEach(tp => {
           if (tp.length < 3 || tp.length > 130) return;
           const key = tp.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -4280,6 +4410,7 @@ function init() {
   if (impFile) impFile.addEventListener('change', e => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { toast('That backup file is too large.'); e.target.value = ''; return; }
     const reader = new FileReader();
     reader.onload = () => handleImportText(String(reader.result || ''), file.name);
     reader.onerror = () => toast('Could not read that file.');

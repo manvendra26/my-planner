@@ -1,13 +1,13 @@
 /* Service worker for offline planner. Bump CACHE when app files change. */
-const CACHE = 'riya-planner-v35';
+const CACHE = 'riya-planner-v36';
 const CORE = [
   './',
   'index.html',
   'privacy.html',
-  'styles.css?v=35',
-  'app.js?v=35',
-  'squad.js?v=35',
-  'sessions.js?v=35',
+  'styles.css?v=36',
+  'app.js?v=36',
+  'squad.js?v=36',
+  'sessions.js?v=36',
   'fonts/fonts.css',
   'fonts/barlow-condensed-500-latin.woff2',
   'fonts/barlow-condensed-500-latin-ext.woff2',
@@ -19,8 +19,6 @@ const CORE = [
   'fonts/barlow-condensed-800-latin-ext.woff2',
   'fonts/inter-latin.woff2',
   'fonts/inter-latin-ext.woff2',
-  'libs/pdf.min.js',
-  'libs/pdf.worker.min.js',
   'libs/tesseract.min.js',
   'libs/tesseract-worker.min.js',
   'libs/tesseract-core-simd-lstm.wasm.js',

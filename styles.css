@@ -932,10 +932,12 @@ select.field option{background:#1a100c;color:var(--text)}
 .review-count-line b{color:var(--accent-2);font-weight:600}
 .review-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;max-height:260px;overflow:auto}
 .review-list li{display:flex;align-items:center;gap:8px}
-.review-item{flex:1;display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:10px;background:rgba(18,11,9,.45);border:1px solid var(--line);font-size:12.5px;color:var(--muted);cursor:pointer;transition:.15s}
+.review-item{flex:1;display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:10px;background:rgba(18,11,9,.45);border:1px solid var(--line);font-size:12.5px;color:var(--muted);cursor:default;transition:.15s}
+.review-text{flex:1;min-width:0;outline:none;border-radius:6px}
+.review-text:focus{box-shadow:0 0 0 2px rgba(var(--p-rgb,255,110,40),.35)}
 .review-item:hover{border-color:var(--line-strong)}
 .review-item.is-on{color:var(--text);border-color:rgba(255,130,60,.4);background:rgba(255,110,40,.1)}
-.review-item input{accent-color:#ff6a24;width:15px;height:15px;flex:0 0 auto}
+.review-item input{accent-color:#ff6a24;width:15px;height:15px;flex:0 0 auto;cursor:pointer}
 .review-add{display:flex;gap:7px;margin-top:10px}
 .review-add .field{padding:7px 10px;font-size:12px;border-radius:10px}
 .raw-text{margin-top:12px;font-size:11px;color:var(--dim)}
@@ -953,7 +955,10 @@ select.field option{background:#1a100c;color:var(--text)}
 .proj-head{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px}
 .proj-titles{flex:1;min-width:0}
 .proj-title{font-size:14px;font-weight:600;line-height:1.35}
-.proj-sub{font-size:10.5px;color:var(--dim);margin-top:2px}
+.proj-sub{font-size:10.5px;color:var(--dim);margin-top:2px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.proj-duelabel{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:var(--dim)}
+.proj-date{width:118px;flex:0 0 auto;padding:3px 6px;font-size:10.5px;border-radius:8px;background:rgba(10,7,6,.45);border:1px solid var(--line);color:var(--muted);color-scheme:dark;font-family:inherit;min-height:28px}
+html[data-theme="light"] .proj-date{background:rgba(255,255,255,.65);color:#5a4034;color-scheme:light;border-color:var(--line)}
 .proj-del{opacity:.55;flex:0 0 auto}
 .proj-del:hover{opacity:1;color:#ff7a4a}
 .proj-body{display:flex;align-items:flex-start;gap:16px}
@@ -970,6 +975,7 @@ select.field option{background:#1a100c;color:var(--text)}
 .proj-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:11px;padding-top:10px;border-top:1px solid var(--line);font-size:10.5px;color:var(--dim);flex-wrap:wrap}
 @media (max-width:900px){.projects-grid{grid-template-columns:1fr}}
 @media (max-width:760px){.proj-body{flex-direction:column;align-items:stretch}.review-row{flex-wrap:wrap}.review-label{width:auto}}
+@media (max-width:520px){.proj-items li{flex-wrap:wrap}.proj-items .todo-txt{flex:1 1 55%}.proj-date{width:110px}}
 
 /* ============ Responsive ============ */
 @media (max-width:1240px){
@@ -2298,3 +2304,8 @@ html[data-bg-photo="on"] .bg-glow{display:none}
 .bg-photo-thumb{width:104px;height:64px;border-radius:12px;border:1px solid var(--line);background-color:var(--p-ghost, rgba(44,27,20,.45));background-size:cover;background-position:center;display:grid;place-items:center;font-size:10px;color:var(--dim);flex:0 0 auto}
 .bg-photo-actions{display:flex;gap:8px;flex-wrap:wrap}
 .bg-photo-actions .btn:disabled{opacity:.45;cursor:not-allowed}
+
+/* Screenshot planner date fields: keep them readable on phones */
+.proj-date{width:134px}
+.proj-items input.proj-date,.proj-sub input.proj-date{font-size:11px;padding:4px 6px;min-height:30px}
+@media (max-width:520px){.proj-items input.proj-date,.proj-sub input.proj-date{width:130px}}

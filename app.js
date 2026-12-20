@@ -629,9 +629,11 @@ function sanitizeStateData(s) {
     id: normId(sP, p.id), title: safeText(p.title).replace(/\s+/g, ' ').trim().slice(0, 120) || 'Untitled',
     kind: ['event', 'syllabus', 'doc'].includes(p.kind) ? p.kind : 'doc', due: isDateKeyStr(p.due) ? p.due : null,
     source: safeText(p.source).slice(0, 120), createdAt: +p.createdAt || Date.now(),
-    items: (Array.isArray(p.items) ? p.items : []).filter(it => it && typeof it === 'object' && !Array.isArray(it)).slice(0, 500).map(it => ({
-      id: safeId(it.id), text: safeText(it.text).replace(/\s+/g, ' ').trim().slice(0, 300), done: !!it.done
-    })).filter(it => it.text)
+    items: (Array.isArray(p.items) ? p.items : []).filter(it => it && typeof it === 'object' && !Array.isArray(it)).slice(0, 500).map(it => {
+      const o = { id: safeId(it.id), text: safeText(it.text).replace(/\s+/g, ' ').trim().slice(0, 300), done: !!it.done };
+      if (isDateKeyStr(it.date)) o.date = it.date;
+      return o;
+    }).filter(it => it.text)
   }));
   if (!s.reviews || typeof s.reviews !== 'object' || Array.isArray(s.reviews)) s.reviews = {};
   Object.keys(s.reviews).slice(0, 500).forEach(k => { if (!s.reviews[k] || typeof s.reviews[k] !== 'object') delete s.reviews[k]; });
@@ -3395,8 +3397,6 @@ function renderStats() {
    DOCS / UPLOADS VIEW
    ============================================================ */
 const LIB_SRC = {
-  pdf: 'libs/pdf.min.js',
-  pdfWorker: 'libs/pdf.worker.min.js',
   tess: 'libs/tesseract.min.js'
 };
 let uploadState = { busy: '', error: '', review: null };
@@ -3416,51 +3416,6 @@ function loadScript(src) {
     s.onerror = () => reject(new Error('Could not load the reader. Reload the page and try again.'));
     document.head.appendChild(s);
   });
-}
-
-async function extractPdf(file) {
-  await loadScript(LIB_SRC.pdf);
-  if (!window.pdfjsLib) throw new Error('The PDF reader did not load.');
-  window.pdfjsLib.GlobalWorkerOptions.workerSrc = LIB_SRC.pdfWorker;
-  const buf = await file.arrayBuffer();
-  const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
-  let out = '';
-  const max = Math.min(pdf.numPages, 40);
-  for (let p = 1; p <= max; p++) {
-    const page = await pdf.getPage(p);
-    const tc = await page.getTextContent();
-    const rows = [];
-    (tc.items || []).forEach(it => {
-      const str = String(it.str || '');
-      if (!str.trim()) return;
-      const tr = it.transform || [1, 0, 0, 1, 0, 0];
-      const x = tr[4], y = tr[5];
-      const size = Math.max(Math.abs(tr[3]) || 0, Math.abs(tr[0]) || 0, 6);
-      let row = null;
-      for (let r = 0; r < rows.length; r++) {
-        if (Math.abs(rows[r].y - y) <= Math.max(2, size * 0.35)) { row = rows[r]; break; }
-      }
-      if (!row) { row = { y, parts: [] }; rows.push(row); }
-      row.parts.push({ x, w: Number(it.width) || 0, s: str });
-      if (row.parts.length === 1) row.y = y;
-    });
-    rows.sort((a, b) => b.y - a.y);
-    rows.forEach(r => {
-      r.parts.sort((a, b) => a.x - b.x);
-      let line = '', prevEnd = null;
-      r.parts.forEach((part, idx) => {
-        const gap = prevEnd === null ? 0 : part.x - prevEnd;
-        if (idx > 0 && gap > Math.max(1.2, 0.12 * Math.max(part.s.length, 1)) && line && !/\s$/.test(line) && !/^\s/.test(part.s)) line += ' ';
-        line += part.s;
-        prevEnd = part.x + part.w;
-      });
-      const txt = line.replace(/[ \t]+/g, ' ').trim();
-      if (txt) out += txt + '\n';
-    });
-    out += '\n';
-  }
-  if (out.replace(/\s+/g, '').length < 20) throw new Error('This PDF has no text layer. Upload a screenshot or photo of the page instead.');
-  return out;
 }
 
 function prepImageForOcr(file) {
@@ -3517,9 +3472,7 @@ async function ocrImage(file) {
 function fileKind(file) {
   const n = (file.name || '').toLowerCase();
   const t = (file.type || '').toLowerCase();
-  if (t === 'application/pdf' || n.endsWith('.pdf')) return 'pdf';
   if (t.startsWith('image/') || /\.(png|jpe?g|webp|bmp)$/.test(n)) return 'image';
-  if (t.startsWith('text/') || /\.(txt|md|csv)$/.test(n)) return 'text';
   return 'other';
 }
 
@@ -3671,6 +3624,7 @@ function projectItemsHtml(p) {
   const rowHtml = (it, i, label) => `<li class="${it.done ? 'is-done' : ''}">
           <button class="todo-check" data-action="proj-toggle" data-id="${p.id}" data-i="${i}" aria-label="Toggle item">${icon('check')}</button>
           <span class="todo-txt editable" contenteditable="true" data-edit="project-item" data-id="${p.id}" data-i="${i}">${esc(label)}</span>
+          <input class="proj-date" type="date" value="${isDateKeyStr(it.date) ? it.date : ''}" data-proj-date="${p.id}" data-i="${i}" aria-label="Study day" title="Study day" />
           <button class="todo-del" data-action="proj-item-del" data-id="${p.id}" data-i="${i}" aria-label="Delete item">${icon('trash')}</button>
         </li>`;
   if (!p.items.length) return `<li class="todo-empty">No items yet. Add one below.</li>`;
@@ -3710,7 +3664,10 @@ function projectCardHtml(p) {
       <span class="chip">${icon(kindIcon)}</span>
       <div class="proj-titles">
         <div class="proj-title editable" contenteditable="true" data-edit="project-title" data-id="${p.id}">${esc(p.title)}</div>
-        <div class="proj-sub">${esc(p.source || 'Manual')}${p.due ? ' · ' + esc(dueTxt) : ''}</div>
+        <div class="proj-sub">
+          <span>${esc(p.source || 'Screenshot')}${p.due ? ' · ' + esc(dueTxt) : ''}</span>
+          <label class="proj-duelabel">Date <input class="proj-date" type="date" value="${p.due || ''}" data-proj-due="${p.id}" aria-label="Planner date" /></label>
+        </div>
       </div>
       <button class="icon-ghost proj-del" data-action="proj-del" data-id="${p.id}" title="Delete planner" aria-label="Delete planner">${icon('trash')}</button>
     </div>
@@ -3727,7 +3684,7 @@ function projectCardHtml(p) {
     </div>
     <div class="proj-foot">
       <span>${done} of ${total} done</span>
-      <button class="pill" data-action="proj-send" data-id="${p.id}" title="Copy open items into The List on Today">${icon('list')} Send open items to The List</button>
+      <button class="pill" data-action="proj-send" data-id="${p.id}" title="Copy open items into The List with their dates">${icon('list')} Send open items to The List</button>
     </div>
   </section>`;
 }
@@ -3755,12 +3712,12 @@ function renderDocs() {
       <div class="review-row">
         <span class="review-label">Date</span>
         <input class="field review-date" id="reviewDue" type="date" value="${rv.due || ''}" aria-label="Planner date" />
-        <span class="head-note">${rv.due ? 'Date found in the file' : 'Optional'}</span>
+        <span class="head-note">${rv.due ? 'Date found in the screenshot' : 'Optional'}</span>
       </div>
-      <div class="review-count-line"><b id="reviewCount">${picked}</b> of ${rv.items.length} ${rv.kind === 'event' ? 'tasks' : 'topics'} selected. Tick the ones you want to track.</div>
+      <div class="review-count-line"><b id="reviewCount">${picked}</b> of ${rv.items.length} ${rv.kind === 'event' ? 'tasks' : 'topics'} selected. Tick the ones you want to track. Click any topic to edit its text.</div>
       <ul class="review-list">
         ${rv.items.map((it, i) => `<li>
-          <label class="review-item ${it.on ? 'is-on' : ''}"><input type="checkbox" data-review-item="${i}" ${it.on ? 'checked' : ''} /><span>${esc(it.text)}</span></label>
+          <div class="review-item ${it.on ? 'is-on' : ''}"><input type="checkbox" id="rvchk-${i}" data-review-item="${i}" ${it.on ? 'checked' : ''} /><span class="review-text editable" contenteditable="true" data-review-text="${i}">${esc(it.text)}</span></div>
           <button class="icon-ghost" data-action="review-del" data-i="${i}" aria-label="Remove item" title="Remove">${icon('trash')}</button>
         </li>`).join('')}
       </ul>
@@ -3768,7 +3725,7 @@ function renderDocs() {
         <input class="field" id="reviewAddInput" type="text" placeholder="Add one more topic or task..." autocomplete="off" />
         <button class="step step--accent" data-action="review-add" aria-label="Add item">${icon('plus')}</button>
       </div>
-      <details class="raw-text"><summary>Show the text I read from the file</summary><pre>${esc(rv.rawSnippet || '')}</pre></details>
+      <details class="raw-text"><summary>Show the text I read from the screenshot</summary><pre>${esc(rv.rawSnippet || '')}</pre></details>
       <div class="review-actions">
         <button class="btn" data-action="review-create">Create planner ${icon('arrow')}</button>
         <button class="btn btn--ghost" data-action="review-cancel">No, cancel</button>
@@ -3779,26 +3736,26 @@ function renderDocs() {
   const html = `
   <div class="page-head">
     <div>
-      <h2>Upload a <em>paper</em></h2>
-      <p>Drop a syllabus, an invitation or any list. It reads the text and asks before it builds a tracker.</p>
+      <h2>Upload a <em>screenshot</em></h2>
+      <p>Drop a screenshot of a syllabus, timetable, invitation or task list. It reads the text and asks before it builds a tracker.</p>
     </div>
   </div>
   <section class="card upload-card">
-    <input type="file" id="docFile" accept=".pdf,.txt,.md,.csv,.png,.jpg,.jpeg,.webp,.bmp" hidden />
-    <div class="upload-zone ${up.busy ? 'is-busy' : ''}" id="uploadZone" role="button" tabindex="0" aria-label="Upload a file">
+    <input type="file" id="docFile" accept="image/png,image/jpeg,image/webp,image/bmp,image/*" hidden />
+    <div class="upload-zone ${up.busy ? 'is-busy' : ''}" id="uploadZone" role="button" tabindex="0" aria-label="Upload a screenshot">
       <span class="upload-ico">${icon('upload')}</span>
       <div class="upload-txt">
-        <b>${up.busy ? 'Reading your file...' : 'Drop a file here, or click to choose'}</b>
-        <span>PDF, photo (JPG / PNG) or text file. It stays in your browser.</span>
+        <b>${up.busy ? 'Reading your screenshot...' : 'Drop a screenshot here, or click to choose'}</b>
+        <span>PNG, JPG or WebP screenshot only. It stays in your browser.</span>
       </div>
     </div>
     ${statusHtml}
     ${reviewHtml}
   </section>
   <div class="docs-list-wrap">
-    <div class="docs-title">Your uploaded planners ${projects.length ? `<span>${projects.length}</span>` : ''}</div>
+    <div class="docs-title">Your screenshot planners ${projects.length ? `<span>${projects.length}</span>` : ''}</div>
     <div class="projects-grid">
-      ${projects.length ? projects.map(projectCardHtml).join('') : `<div class="card docs-empty">${icon('file')}<p>No uploaded planners yet. Drop a syllabus and I will break it into chapters you can tick off.</p></div>`}
+      ${projects.length ? projects.map(projectCardHtml).join('') : `<div class="card docs-empty">${icon('file')}<p>No screenshot planners yet. Drop a screenshot and I will break it into topics you can tick off and move between days.</p></div>`}
     </div>
   </div>`;
   $('#view-docs').innerHTML = html;
@@ -3814,22 +3771,18 @@ function syncReviewInputs() {
 
 async function handleFile(file) {
   if (!file) return;
-  const k = fileKind(file);
-  if (k === 'other') { uploadState = { busy: '', error: 'Use a PDF, an image, or a text file.', review: null }; renderDocs(); return; }
-  if (file.size > 25 * 1024 * 1024) { uploadState = { busy: '', error: 'That file is larger than 25 MB. Try a smaller one.', review: null }; renderDocs(); return; }
-  uploadState = { busy: k === 'pdf' ? 'Reading the PDF...' : k === 'image' ? 'Reading the photo... this can take a few seconds.' : 'Reading the file...', error: '', review: null };
+  if (fileKind(file) !== 'image') { uploadState = { busy: '', error: 'Use a screenshot image (PNG, JPG or WebP). Other file types are not supported.', review: null }; renderDocs(); return; }
+  if (file.size > 25 * 1024 * 1024) { uploadState = { busy: '', error: 'That screenshot is larger than 25 MB. Try a smaller one.', review: null }; renderDocs(); return; }
+  uploadState = { busy: 'Reading the screenshot... this can take a few seconds.', error: '', review: null };
   renderDocs();
   try {
-    let text = '';
-    if (k === 'text') text = await file.text();
-    else if (k === 'pdf') text = await extractPdf(file);
-    else text = await ocrImage(file);
+    const text = await ocrImage(file);
     const parsed = parseDocument(text, file.name);
-    if (!parsed.items.length) throw new Error('I could not find readable text in this file.');
+    if (!parsed.items.length) throw new Error('I could not find readable text in this screenshot.');
     uploadState = { busy: '', error: '', review: { title: parsed.title, kind: parsed.kind, due: parsed.due, items: parsed.items.map(t => ({ text: t, on: true })), rawSnippet: parsed.snippet, source: file.name } };
     renderDocs();
   } catch (err) {
-    uploadState = { busy: '', error: (err && err.message) || 'Could not read that file.', review: null };
+    uploadState = { busy: '', error: (err && err.message) || 'Could not read that screenshot.', review: null };
     renderDocs();
   }
 }
@@ -3839,7 +3792,11 @@ function createProject() {
   if (!rv) return;
   const title = ((($('#reviewTitle') || {}).value || rv.title || 'Untitled').trim()) || 'Untitled';
   const due = ((($('#reviewDue') || {}).value || rv.due || '').trim()) || null;
-  const items = rv.items.filter(i => i.on && i.text.trim()).map(i => ({ id: uid(), text: i.text.trim(), done: false }));
+  const items = rv.items.filter(i => i.on && i.text.trim()).map(i => {
+    const o = { id: uid(), text: i.text.trim(), done: false };
+    if (isDateKeyStr(due)) o.date = due;
+    return o;
+  });
   if (!items.length) { toast('Pick at least one item to track.'); return; }
   const p = { id: uid(), title, kind: rv.kind, due, source: rv.source || '', createdAt: Date.now(), items };
   state.projects.unshift(p);
@@ -3851,7 +3808,7 @@ function createProject() {
 function bindDocs() {
   const view = $('#view-docs');
   view.addEventListener('click', e => {
-    if (e.target.closest('[contenteditable="true"]')) return;
+    if (e.target.closest('[contenteditable="true"], input, textarea, select')) return;
     if (e.target.closest('#uploadZone')) { const f = $('#docFile'); if (f) f.click(); return; }
     const el = e.target.closest('[data-action]');
     if (!el) return;
@@ -3886,7 +3843,9 @@ function bindDocs() {
       const inp = document.getElementById('projAdd-' + p.id);
       const txt = inp ? inp.value.trim() : '';
       if (!txt) { if (inp) inp.focus(); return; }
-      p.items.push({ id: uid(), text: txt, done: false });
+      const nt = { id: uid(), text: txt, done: false };
+      if (isDateKeyStr(p.due)) nt.date = p.due;
+      p.items.push(nt);
       save(); renderDocs();
       const f = document.getElementById('projAdd-' + p.id); if (f) f.focus();
       return;
@@ -3894,17 +3853,25 @@ function bindDocs() {
     if (act === 'proj-send') {
       const open = p.items.filter(i => !i.done);
       if (!open.length) { toast('Everything in this planner is done.'); return; }
-      let added = 0;
+      let added = 0, moved = 0;
       const hasDue = p.due && isDateKeyStr(p.due);
       open.forEach(i => {
-        if (!state.todos.some(t => t.text.toLowerCase() === i.text.toLowerCase())) {
-          const nt = { id: uid(), text: i.text, done: false };
-          if (hasDue) nt.dueDate = p.due;
-          state.todos.push(nt); added++;
+        const date = isDateKeyStr(i.date) ? i.date : (hasDue ? p.due : null);
+        const ex = state.todos.find(t => t.text.toLowerCase() === i.text.toLowerCase());
+        if (ex) {
+          if (!ex.done && date && ex.dueDate !== date) { ex.dueDate = date; moved++; }
+          return;
         }
+        const nt = { id: uid(), text: i.text, done: false };
+        if (date) nt.dueDate = date;
+        state.todos.push(nt); added++;
       });
       save();
-      toast(added ? `Added <b>${added}</b> ${added === 1 ? 'item' : 'items'} to The List${hasDue ? `, due ${esc(longDate(parseKey(p.due)))}` : ''}.` : 'Those items are already on The List.', 'Open list', () => {
+      const bits = [];
+      if (added) bits.push(`Added <b>${added}</b> ${added === 1 ? 'item' : 'items'} to The List`);
+      if (moved) bits.push(`moved <b>${moved}</b> to a new day`);
+      const msg = bits.length ? bits.join(', ') + '.' : 'Those items are already on The List with the same dates.';
+      toast(msg, 'Open list', () => {
         switchView('today');
         setTimeout(() => { const c = $('#cardList'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 120);
       });
@@ -3913,6 +3880,23 @@ function bindDocs() {
   view.addEventListener('change', e => {
     const f = e.target.closest('#docFile');
     if (f) { handleFile(f.files && f.files[0]); return; }
+    const pd = e.target.closest('input[data-proj-date]');
+    if (pd) {
+      const p = (state.projects || []).find(x => x.id === pd.dataset.projDate);
+      const it = p && p.items[+pd.dataset.i];
+      if (!it) return;
+      if (isDateKeyStr(pd.value)) it.date = pd.value; else delete it.date;
+      save();
+      return;
+    }
+    const pdu = e.target.closest('input[data-proj-due]');
+    if (pdu) {
+      const p = (state.projects || []).find(x => x.id === pdu.dataset.projDue);
+      if (!p) return;
+      p.due = isDateKeyStr(pdu.value) ? pdu.value : null;
+      save(); renderDocs();
+      return;
+    }
     const cb = e.target.closest('input[data-review-item]');
     if (cb) {
       const rv = uploadState && uploadState.review; if (!rv) return;
@@ -3933,6 +3917,16 @@ function bindDocs() {
     else if (e.target.id && e.target.id.indexOf('projAdd-') === 0) { e.preventDefault(); const pid = e.target.id.slice(8); const b = view.querySelector(`[data-action="proj-add"][data-id="${pid}"]`); if (b) b.click(); }
   });
   view.addEventListener('focusout', e => {
+    const rvEl = e.target.closest ? e.target.closest('[data-review-text]') : null;
+    if (rvEl) {
+      const rv = uploadState && uploadState.review;
+      if (rv) {
+        const it = rv.items[+rvEl.dataset.reviewText];
+        const txt = rvEl.textContent.replace(/\s+/g, ' ').trim();
+        if (it) { if (!txt) rvEl.textContent = it.text; else it.text = txt; }
+      }
+      return;
+    }
     const el = e.target.closest ? e.target.closest('[data-edit]') : null;
     if (!el) return;
     const p = (state.projects || []).find(x => x.id === el.dataset.id); if (!p) return;
@@ -4022,7 +4016,7 @@ function bindSearch() {
   function renderResults(q) {
     q = q.trim().toLowerCase();
     const items = [];
-    [['today', 'Today'], ['week', 'Week'], ['y2027', '2027'], ['wheel', 'Wheel'], ['stats', 'Stats'], ['docs', 'Docs']].forEach(([v, l]) => {
+    [['today', 'Today'], ['week', 'Week'], ['y2027', '2027'], ['wheel', 'Wheel'], ['stats', 'Stats'], ['docs', 'Screenshots']].forEach(([v, l]) => {
       items.push({ label: 'Go to ' + l, tag: 'view', go: () => switchView(v) });
     });
     state.todos.forEach(t => items.push({ label: t.text, tag: 'list', go: () => { switchView('today'); setTimeout(() => { const el = $('#cardList'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 80); } }));

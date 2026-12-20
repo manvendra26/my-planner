@@ -51,7 +51,7 @@ Please try these and tell me if anything feels broken, slow or confusing.
 - [ ] **Wheel:** rate your life areas. Check that the wheel and labels look right.
 - [ ] **Squad:** copy your PIN. Create a squad with a friend and share the invite code. Try a group session and a PIN-locked note.
 - [ ] **Stats:** check that your activity, streaks and charts show your test data.
-- [ ] **Docs:** upload a PDF, a text file and a photo (for example a syllabus or a to-do list). Check the text it reads, pick the topics you want, and create a planner. Then tick topics inside the new planner.
+- [ ] **Screenshots:** upload a screenshot of a syllabus, timetable or task list (PNG or JPG). Check the text it reads. Edit a topic, pick the topics you want, and create a planner. Inside the planner, edit a topic's text and change its study day (for example, move a topic from tomorrow to today), tick it, and send open items to The List.
 
 ### Settings and data
 - [ ] Open **Settings** (gear icon). Change the colour palette, the custom colours, your name, daily goals and the cards shown on Today. Save and check the result.
@@ -86,7 +86,7 @@ Tell me:
 | **Wheel** | Rate areas of your life from 1 to 10 and see them on a wheel. Use it to spot what needs attention. |
 | **Squad** | A friendly challenge with friends: share progress with codes, use group sessions, and keep notes locked with a short PIN. Nothing is sent to a server. |
 | **Stats** | Charts and numbers for your tasks, habits, streaks and goals. |
-| **Docs** | Upload a PDF, a photo or a text file. The planner reads the text in your browser, shows it to you, and asks before it builds a tracker for topics or tasks. Files are not uploaded anywhere. |
+| **Screenshots** | Upload a screenshot only (PNG, JPG or WebP). The planner reads the text in your browser, shows it to you, and asks before it builds a tracker for topics or tasks. Each topic has an editable text and a study day, so you can move it to another day. Screenshots are not uploaded anywhere. |
 
 ### Top bar buttons
 
@@ -154,6 +154,7 @@ Press `Ctrl + C` in the terminal window where the server is running.
 - **Reset:** the reset button clears the planner from this browser. Clearing this site's data in the browser settings removes it too.
 - **Old development name:** the storage key still uses the old internal name `riya-planner-v2` so existing data keeps working. Do not change this key.
 - **Background photo:** a photo you choose in Settings is shrunk and saved in this browser only. It is not uploaded. It is also part of your backup file, so keep backups safe.
+- **Screenshots:** a screenshot you upload in the Screenshots tab is read in your browser and is not uploaded. Only the topics you keep are saved in your planner.
 - **Squad codes and PIN notes:** invite codes, update codes and notes stay on your device until you copy and send them through another app. PIN-locked notes are lightly protected. Do not use them for passwords or private secrets.
 - **Privacy page:** https://manvendra26.github.io/my-planner/privacy.html
 
@@ -167,14 +168,14 @@ The planner is plain HTML, CSS and JavaScript. There is no build step, no framew
 my-planner/
 ├── index.html              Main planner page and top bar
 ├── privacy.html            Privacy and data note
-├── app.js                  Main planner logic and views (Today, Week, 2027, Wheel, Stats, Docs, Settings)
+├── app.js                  Main planner logic and views (Today, Week, 2027, Wheel, Stats, Screenshots, Settings)
 ├── squad.js                Squad challenges and leaderboards
 ├── sessions.js             Group sessions and PIN-locked notes
 ├── styles.css              All styles, layout, colours and dark/light themes
 ├── sw.js                   Service worker for offline use and caching
 ├── manifest.webmanifest    App name, icons and install settings
 ├── fonts/                  Self-hosted fonts (Barlow Condensed, Inter)
-├── libs/                   Self-hosted PDF reader (PDF.js) and photo text reader (Tesseract.js + English data)
+├── libs/                   Self-hosted screenshot text reader (Tesseract.js + English data)
 ├── favicon.png             Small browser tab icon
 ├── icon-192.png            Home screen icon
 ├── icon-512.png            Large home screen icon
@@ -191,8 +192,8 @@ All fonts, icons and file readers come from this project. The page does not load
 
 1. Edit the files you need.
 2. If you changed `styles.css`, `app.js`, `squad.js` or `sessions.js`, bump the cache version so returning visitors get the new files:
-   - In `index.html` and `privacy.html`, change `v=35` to the next number (for example `v=36`).
-   - In `sw.js`, change `riya-planner-v35` to the same next number, and update the `?v=` links in the `CORE` list.
+   - In `index.html` and `privacy.html`, change `v=36` to the next number (for example `v=37`).
+   - In `sw.js`, change `riya-planner-v36` to the same next number, and update the `?v=` links in the `CORE` list.
 3. Test locally with the steps in section 4.
 4. Commit and push to the `main` branch:
    ```bash
@@ -212,7 +213,7 @@ All fonts, icons and file readers come from this project. The page does not load
 ## 8. Browser support
 
 - **Works well:** current Chrome, Edge, Firefox and Safari on computers and phones.
-- **Photos and PDFs:** photo text reading (OCR) is the slowest part. A clear, straight, well-lit photo works best. Large PDFs are read up to the first 40 pages.
+- **Screenshots:** text reading from a screenshot (OCR) is the slowest part and can take a few seconds. A clear, straight, well-lit screenshot works best. Only image files are accepted in the Screenshots tab.
 - **Internet needed:** only for the first visit, and to check for updates.
 
 ---

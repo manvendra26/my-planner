@@ -240,6 +240,11 @@ function defaultEvents() {
 
 const ALL_CARDS = ['hero', 'brain', 'top3', 'plan', 'water', 'sleep', 'move', 'habits', 'reading', 'checkin', 'list', 'streaks', 'oneline', 'y2027', 'squad'];
 const DEFAULT_CUSTOM = { accent: '#ff5b1f', accent2: '#ff9b3d', bg: '#0b0706' };
+const BG_PHOTO_MAX_CHARS = 1600000;
+function normBackgroundImage(v) {
+  if (typeof v !== 'string' || !v || v.length > BG_PHOTO_MAX_CHARS) return '';
+  return /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : '';
+}
 const PALETTES = [
   { id: 'ember', name: 'Ember', c1: '#ff5b1f', c2: '#ffb04a', bg: '#140a07' },
   { id: 'ocean', name: 'Ocean', c1: '#4f8cff', c2: '#72c7ff', bg: '#07101f' },
@@ -265,6 +270,7 @@ function emptyState() {
     theme: 'dark',
     palette: 'ember',
     customColors: { accent: DEFAULT_CUSTOM.accent, accent2: DEFAULT_CUSTOM.accent2, bg: DEFAULT_CUSTOM.bg },
+    backgroundImage: '',
     remindersOn: false,
     notified: {},
     brainDump: '',
@@ -642,6 +648,7 @@ function sanitizeStateData(s) {
     accent2: normHexColor(cc.accent2) || DEFAULT_CUSTOM.accent2,
     bg: normHexColor(cc.bg) || DEFAULT_CUSTOM.bg
   };
+  s.backgroundImage = normBackgroundImage(s.backgroundImage);
   s.remindersOn = !!s.remindersOn;
   return s;
 }
@@ -743,7 +750,7 @@ function backupBarHtml() {
 function validateImportState(obj) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, error: 'The file is not a planner backup.' };
   if (hasDangerousKeys(obj)) return { ok: false, error: 'The file has unsafe field names.' };
-  const known = ['name', 'days', 'todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'wheel', 'y2027', 'reading', 'reviews', 'visibleCards', 'brainDump', 'brainChips', 'waterGoal', 'sleepGoal', 'moveGoal', 'projects', 'squads', 'sessions', 'profilePin', 'waterWeek', 'sleepWeek', 'moveWeek', 'theme', 'palette', 'customColors', 'remindersOn', 'notified', 'onboarded', 'lastBackup', 'backupSnooze', 'schemaVersion'];
+  const known = ['name', 'days', 'todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'wheel', 'y2027', 'reading', 'reviews', 'visibleCards', 'brainDump', 'brainChips', 'waterGoal', 'sleepGoal', 'moveGoal', 'projects', 'squads', 'sessions', 'profilePin', 'waterWeek', 'sleepWeek', 'moveWeek', 'theme', 'palette', 'customColors', 'backgroundImage', 'remindersOn', 'notified', 'onboarded', 'lastBackup', 'backupSnooze', 'schemaVersion'];
   if (!known.some(k => k in obj)) return { ok: false, error: 'No planner fields found in this file.' };
   for (const k of ['waterGoal', 'sleepGoal', 'moveGoal']) {
     if (k in obj && (typeof obj[k] !== 'number' || !isFinite(obj[k]))) return { ok: false, error: `"${k}" must be a number.` };
@@ -760,6 +767,7 @@ function validateImportState(obj) {
       if (k in cc && !normHexColor(cc[k])) return { ok: false, error: `"customColors.${k}" must be a hex colour.` };
     }
   }
+  if ('backgroundImage' in obj && typeof obj.backgroundImage !== 'string') return { ok: false, error: '"backgroundImage" must be text.' };
   if ('notified' in obj && (!obj.notified || typeof obj.notified !== 'object' || Array.isArray(obj.notified))) return { ok: false, error: '"notified" has the wrong shape.' };
   if ('schemaVersion' in obj && (typeof obj.schemaVersion !== 'number' || !isFinite(obj.schemaVersion) || obj.schemaVersion < 1)) return { ok: false, error: 'schemaVersion is not valid.' };
   for (const k of ['todos', 'habits', 'plan', 'top3', 'events', 'journal', 'streaks', 'projects', 'brainChips', 'squads', 'sessions']) {
@@ -828,7 +836,7 @@ let goalForm = null;
 let eventForm = null;
 
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage full or blocked */ }
+  try { localStorage.setItem(KEY, JSON.stringify(state)); return true; } catch (e) { return false; /* storage full or blocked */ }
 }
 
 /* ---------- toast ---------- */
@@ -4117,6 +4125,70 @@ function showOnboarding() {
 
 /* ---------- settings ---------- */
 let paletteDraft = null;
+let bgPhotoDraft = null;
+function bgPhotoThumbHtml(cur) {
+  return `<div class="bg-photo-row">
+      <div class="bg-photo-thumb" id="setBgThumb"${cur ? ` style="background-image:url(&quot;${cur}&quot;)"` : ''}>${cur ? '' : 'No photo'}</div>
+      <div class="bg-photo-actions">
+        <button class="btn btn--ghost" type="button" data-set="bg-pick">Choose photo</button>
+        <button class="btn btn--ghost" type="button" data-set="bg-clear" id="setBgClear"${cur ? '' : ' disabled'}>Remove photo</button>
+      </div>
+    </div>
+    <p class="palette-note">Pick any photo (JPG, PNG or WebP). It stays in this browser and works in dark and light mode. Colours, buttons and card blur stay the same. Press Save settings to keep it.</p>`;
+}
+function syncBgPhotoUI() {
+  const cur = bgPhotoDraft !== null ? bgPhotoDraft : '';
+  const thumb = $('#setBgThumb');
+  if (thumb) {
+    thumb.style.backgroundImage = cur ? `url("${cur}")` : '';
+    thumb.textContent = cur ? '' : 'No photo';
+  }
+  const clr = $('#setBgClear');
+  if (clr) clr.disabled = !cur;
+}
+function loadPhotoAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      try {
+        const w0 = img.naturalWidth || img.width, h0 = img.naturalHeight || img.height;
+        if (!w0 || !h0) { reject(new Error('empty image')); return; }
+        const attempts = [[1920, 0.8], [1600, 0.72], [1280, 0.66], [1024, 0.6]];
+        let data = '';
+        for (const [maxDim, q] of attempts) {
+          const scale = Math.min(1, maxDim / Math.max(w0, h0));
+          const w = Math.max(1, Math.round(w0 * scale)), h = Math.max(1, Math.round(h0 * scale));
+          const c = document.createElement('canvas'); c.width = w; c.height = h;
+          const ctx = c.getContext('2d');
+          if (!ctx) { reject(new Error('no canvas')); return; }
+          ctx.fillStyle = '#0b0706'; ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          data = c.toDataURL('image/jpeg', q);
+          if (data.length <= BG_PHOTO_MAX_CHARS) break;
+        }
+        resolve(data);
+      } catch (e) { reject(e); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('read failed')); };
+    img.src = url;
+  });
+}
+async function handleBgPhotoFile(file) {
+  if (!file) return;
+  if (!/^image\//.test(file.type || '')) { toast('Pick an image file (JPG, PNG or WebP).'); return; }
+  if (file.size > 20 * 1024 * 1024) { toast('That photo is too large. Pick one under 20 MB.'); return; }
+  try {
+    const data = await loadPhotoAsDataUrl(file);
+    const clean = normBackgroundImage(data);
+    if (!clean) { toast('That photo is too large to save. Try a smaller photo.'); return; }
+    bgPhotoDraft = clean;
+    applyTheme();
+    syncBgPhotoUI();
+    toast('Photo ready. Press Save settings to keep it.');
+  } catch (e) { toast('Could not read that photo. Try a different image.'); }
+}
 function palettePreviewHtml(p) {
   const cc = p.custom || DEFAULT_CUSTOM;
   const c1 = normHexColor(p.id === 'custom' ? cc.accent : p.c1) || DEFAULT_CUSTOM.accent;
@@ -4170,6 +4242,7 @@ function renderSettings() {
   const ov = $('#settingsOverlay');
   if (!ov) return;
   paletteDraft = { palette: PALETTE_IDS.includes(state.palette) ? state.palette : 'ember', custom: { accent: normHexColor(state.customColors && state.customColors.accent) || DEFAULT_CUSTOM.accent, accent2: normHexColor(state.customColors && state.customColors.accent2) || DEFAULT_CUSTOM.accent2, bg: normHexColor(state.customColors && state.customColors.bg) || DEFAULT_CUSTOM.bg } };
+  bgPhotoDraft = state.backgroundImage || '';
   const selected = new Set(state.visibleCards || ALL_CARDS);
   const checks = ALL_CARDS.map(k => `
     <label class="onboard-card">
@@ -4198,6 +4271,11 @@ function renderSettings() {
           <p class="palette-note">Pick any three colours. Text, cards and borders adjust to stay readable. Works in dark and light mode.</p>
         </div>
         <p class="palette-note">Each pre-built palette works in dark and light mode. The preview changes at once. Press Save settings to keep it.</p>
+      </div>
+      <div class="set-section">
+        <div class="day-sub">Background photo</div>
+        <input type="file" id="setBgFile" accept="image/*" hidden />
+        ${bgPhotoThumbHtml(bgPhotoDraft || '')}
       </div>
       <div class="set-section">
         <div class="day-sub">Your name</div>
@@ -4250,6 +4328,7 @@ function closeSettings(keepPreview) {
   const ov = $('#settingsOverlay');
   if (ov) { ov.hidden = true; ov.innerHTML = ''; }
   setHabitsDraft = [];
+  bgPhotoDraft = null;
   if (!keepPreview) {
     paletteDraft = null;
     applyTheme();
@@ -4288,8 +4367,18 @@ function saveSettings() {
       bg: normHexColor(paletteDraft.custom.bg) || DEFAULT_CUSTOM.bg
     };
   }
+  const prevBg = state.backgroundImage || '';
+  if (bgPhotoDraft !== null) state.backgroundImage = normBackgroundImage(bgPhotoDraft);
   paletteDraft = null;
-  save(); syncName(); applyTheme();
+  bgPhotoDraft = null;
+  if (!save() && state.backgroundImage !== prevBg) {
+    state.backgroundImage = prevBg;
+    save();
+    applyTheme();
+    toast('Could not save. The photo is too large for this browser. Try a smaller photo.');
+    return;
+  }
+  syncName(); applyTheme();
   closeSettings(true);
   renderToday(); renderWeek(true); renderY2027(); renderWheel(); renderStats(); renderDocs();
   if (typeof renderSquad === 'function') renderSquad();
@@ -4309,6 +4398,13 @@ function bindSettings() {
       paletteDraft.palette = id;
       applyColorScheme(paletteDraft.palette, paletteDraft.custom, state.theme);
       syncPaletteUI();
+    } else if (kind === 'bg-pick') {
+      const f = $('#setBgFile');
+      if (f) { f.value = ''; f.click(); }
+    } else if (kind === 'bg-clear') {
+      bgPhotoDraft = '';
+      applyTheme();
+      syncBgPhotoUI();
     } else if (kind === 'habit-del') {
       collectSettingsHabitInputs();
       setHabitsDraft.splice(+el.dataset.i, 1);
@@ -4335,6 +4431,12 @@ function bindSettings() {
     paletteDraft.palette = 'custom';
     applyColorScheme('custom', paletteDraft.custom, state.theme);
     syncPaletteUI();
+  });
+  ov.addEventListener('change', e => {
+    if (e.target && e.target.id === 'setBgFile') {
+      const file = e.target.files && e.target.files[0];
+      if (file) handleBgPhotoFile(file);
+    }
   });
   ov.addEventListener('keydown', e => {
     if (e.key === 'Escape') closeSettings();
@@ -4654,12 +4756,24 @@ function applyColorScheme(paletteId, customColors, theme) {
     meta.setAttribute('content', bg || (theme === 'light' ? '#fff6ec' : '#ff5b1f'));
   }
 }
+function applyBackground(image) {
+  const root = document.documentElement;
+  const img = normBackgroundImage(image);
+  if (img) {
+    root.dataset.bgPhoto = 'on';
+    root.style.setProperty('--bg-photo', 'url("' + img + '")');
+  } else {
+    delete root.dataset.bgPhoto;
+    root.style.removeProperty('--bg-photo');
+  }
+}
 function applyTheme() {
   const light = state.theme === 'light';
   document.documentElement.dataset.theme = light ? 'light' : 'dark';
   const ov = $('#settingsOverlay');
   const previewing = !!(paletteDraft && ov && !ov.hidden);
   applyColorScheme(previewing ? paletteDraft.palette : (state.palette || 'ember'), previewing ? paletteDraft.custom : (state.customColors || DEFAULT_CUSTOM), state.theme);
+  applyBackground(previewing && bgPhotoDraft !== null ? bgPhotoDraft : (state.backgroundImage || ''));
   const tb = $('#themeBtn');
   if (tb) {
     tb.innerHTML = icon(light ? 'moon' : 'sun');

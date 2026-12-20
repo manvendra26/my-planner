@@ -2281,3 +2281,20 @@ html:root:not([data-palette="ember"]) .todo-badge.is-due,
 .privacy-link{margin:14px 0 2px;font-size:11px;color:var(--dim);line-height:1.5}
 .privacy-link a{color:var(--accent-2);text-decoration:underline;text-underline-offset:2px}
 .privacy-link a:hover{color:var(--text)}
+
+/* ============ Background photo ============ */
+html[data-bg-photo="on"] body{
+  background-image:linear-gradient(180deg, rgba(6,4,3,.42), rgba(6,4,3,.58)), var(--bg-photo) !important;
+  background-size:cover;
+  background-position:center center;
+  background-repeat:no-repeat;
+  background-attachment:fixed;
+}
+html[data-bg-photo="on"][data-theme="light"] body{
+  background-image:linear-gradient(180deg, rgba(8,5,3,.30), rgba(8,5,3,.44)), var(--bg-photo) !important;
+}
+html[data-bg-photo="on"] .bg-glow{display:none}
+.bg-photo-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px}
+.bg-photo-thumb{width:104px;height:64px;border-radius:12px;border:1px solid var(--line);background-color:var(--p-ghost, rgba(44,27,20,.45));background-size:cover;background-position:center;display:grid;place-items:center;font-size:10px;color:var(--dim);flex:0 0 auto}
+.bg-photo-actions{display:flex;gap:8px;flex-wrap:wrap}
+.bg-photo-actions .btn:disabled{opacity:.45;cursor:not-allowed}

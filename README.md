@@ -55,6 +55,7 @@ Please try these and tell me if anything feels broken, slow or confusing.
 
 ### Settings and data
 - [ ] Open **Settings** (gear icon). Change the colour palette, the custom colours, your name, daily goals and the cards shown on Today. Save and check the result.
+- [ ] In **Settings**, use **Background photo** to pick a photo. Check that the photo fills the screen, the buttons keep their colours, the cards keep their blurred glass look, and dark and light mode both look right. Remove the photo and save.
 - [ ] Switch between dark and light mode.
 - [ ] Click the **download backup** icon. Keep the JSON file.
 - [ ] Click **Reset**, then **Import backup** and pick your file. Check that your data comes back.
@@ -79,7 +80,7 @@ Tell me:
 
 | Tab | What it is for |
 | --- | --- |
-| **Today** | Your daily dashboard: day plan, Top 3, task list, habits and streaks, water, sleep, exercise, reading, mood check-in, one line a day, and a small 2027 card. You can choose which cards show in Settings. |
+| **Today** | Your daily dashboard: day plan, Top 3, task list, habits and streaks, water, sleep, exercise, reading, mood check-in, one line a day, and a small 2027 card. You can choose which cards show in Settings, and set your own background photo in Settings. |
 | **Week** | See the whole week and finish the weekly review. Click a day to open its own view. |
 | **2027** | Your word for the year, four quarter notes and your goals for 2027. |
 | **Wheel** | Rate areas of your life from 1 to 10 and see them on a wheel. Use it to spot what needs attention. |
@@ -90,7 +91,7 @@ Tell me:
 ### Top bar buttons
 
 - **Clock:** current time and date.
-- **Gear:** Settings (name, colours, goals, habits, Today cards, privacy link).
+- **Gear:** Settings (name, colours, background photo, goals, habits, Today cards, privacy link).
 - **Bell:** turn browser reminders on or off.
 - **Sun / Moon:** switch between dark and light mode.
 - **Download:** save a backup JSON file to your device.
@@ -152,6 +153,7 @@ Press `Ctrl + C` in the terminal window where the server is running.
 - **Move to another device:** download a backup on one device, then use the upload icon on the other device to import it.
 - **Reset:** the reset button clears the planner from this browser. Clearing this site's data in the browser settings removes it too.
 - **Old development name:** the storage key still uses the old internal name `riya-planner-v2` so existing data keeps working. Do not change this key.
+- **Background photo:** a photo you choose in Settings is shrunk and saved in this browser only. It is not uploaded. It is also part of your backup file, so keep backups safe.
 - **Squad codes and PIN notes:** invite codes, update codes and notes stay on your device until you copy and send them through another app. PIN-locked notes are lightly protected. Do not use them for passwords or private secrets.
 - **Privacy page:** https://manvendra26.github.io/my-planner/privacy.html
 
@@ -189,8 +191,8 @@ All fonts, icons and file readers come from this project. The page does not load
 
 1. Edit the files you need.
 2. If you changed `styles.css`, `app.js`, `squad.js` or `sessions.js`, bump the cache version so returning visitors get the new files:
-   - In `index.html` and `privacy.html`, change `v=34` to the next number (for example `v=35`).
-   - In `sw.js`, change `riya-planner-v34` to the same next number, and update the `?v=` links in the `CORE` list.
+   - In `index.html` and `privacy.html`, change `v=35` to the next number (for example `v=36`).
+   - In `sw.js`, change `riya-planner-v35` to the same next number, and update the `?v=` links in the `CORE` list.
 3. Test locally with the steps in section 4.
 4. Commit and push to the `main` branch:
    ```bash

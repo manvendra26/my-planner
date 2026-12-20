@@ -27,6 +27,11 @@
       if (['ocean', 'violet', 'rose', 'emerald', 'amber', 'teal', 'graphite'].indexOf(savedPrefs.palette) !== -1) {
         document.documentElement.dataset.palette = savedPrefs.palette;
       }
+      var bgImg = typeof savedPrefs.backgroundImage === 'string' ? savedPrefs.backgroundImage : '';
+      if (bgImg.length <= 1600000 && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(bgImg)) {
+        document.documentElement.dataset.bgPhoto = 'on';
+        document.documentElement.style.setProperty('--bg-photo', 'url("' + bgImg + '")');
+      }
     } catch (e) {}
   </script>
   <title>My Planner</title>
@@ -35,7 +40,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="stylesheet" href="fonts/fonts.css" />
-  <link rel="stylesheet" href="styles.css?v=34" />
+  <link rel="stylesheet" href="styles.css?v=35" />
 </head>
 <body>
   <div class="bg-glow bg-glow--a"></div>
@@ -97,8 +102,8 @@
       });
     }
   </script>
-  <script src="squad.js?v=34"></script>
-  <script src="sessions.js?v=34"></script>
-  <script src="app.js?v=34"></script>
+  <script src="squad.js?v=35"></script>
+  <script src="sessions.js?v=35"></script>
+  <script src="app.js?v=35"></script>
 </body>
 </html>

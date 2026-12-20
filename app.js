@@ -1616,6 +1616,30 @@ function rangeLabel(ws) {
   return `${m1} ${ws.getDate()} – ${m2} ${we.getDate()}, ${we.getFullYear()}`;
 }
 
+function weekAgendaHtml(days) {
+  return `<section class="card week-agenda" id="weekAgenda" aria-label="Day agenda">
+    ${days.map(day => {
+      const dkey = dateKey(day), isT = sameDay(day, TODAY);
+      const evs = state.events.filter(ev => eventOccursOn(ev, day)).sort((a, b) => a.start - b.start);
+      const dls = state.todos.filter(t => t.deadline && !t.done && t.dueDate === dkey && t.dueTime).sort((a, b) => String(a.dueTime).localeCompare(String(b.dueTime)));
+      const tasks = state.todos.filter(t => !t.done && !t.deadline && t.dueDate === dkey);
+      const rows = [];
+      const items = [];
+      evs.forEach(ev => items.push({ t: ev.start, html: `<button class="ag-row ag-ev" type="button" data-id="${ev.id}"><time>${fmtTime(ev.start)}${ev.dur >= 1 ? '–' + fmtTime(ev.start + ev.dur) : ''}</time><span class="ag-title">${esc(ev.title)}</span></button>` }));
+      dls.forEach(t => items.push({ t: clamp(hmDecimal(t.dueTime), 0, 24), html: `<button class="ag-row ag-dl" type="button" data-deadline="${t.id}"><time>${fmtHM(t.dueTime)}</time><span class="ag-title">${esc(t.text)}</span></button>` }));
+      items.sort((a, b) => a.t - b.t).forEach(x => rows.push(x.html));
+      tasks.forEach(t => rows.push(`<button class="ag-row ag-task" type="button" data-action="agenda-task" data-id="${t.id}"><span class="ag-check">${icon('check')}</span><span class="ag-title">${esc(t.text)}</span></button>`));
+      return `<div class="ag-day ${isT ? 'is-today' : ''}" data-date="${dkey}">
+        <div class="ag-dayhead">
+          <span class="ag-dow">${DOW_SHORT[day.getDay()]}</span><b>${day.getDate()} ${MON_TITLE[day.getMonth()]}</b>${isT ? '<em>Today</em>' : ''}
+          <button class="ag-add" type="button" data-agenda-add="${dkey}" aria-label="Add event on ${DOW_SHORT[day.getDay()]} ${day.getDate()}">${icon('plus')} Add</button>
+        </div>
+        ${rows.length ? rows.join('') : '<div class="ag-empty">Nothing planned. Tap Add to put something here.</div>'}
+      </div>`;
+    }).join('')}
+  </section>`;
+}
+
 function renderWeek(resetScroll) {
   const body0 = $('#weekBody');
   if (body0 && !resetScroll) weekScroll = body0.scrollTop;
@@ -1679,7 +1703,7 @@ function renderWeek(resetScroll) {
   <div class="page-head">
     <div>
       <h2>Your <em>week</em></h2>
-      <p>Click an empty slot to add an event, task or deadline. Drag an event to a new slot, or tap an event or deadline to edit or delete it. ${thisWeek ? 'Today is highlighted.' : 'You are viewing another week.'}</p>
+      <p>Click an empty slot to add an event, task or deadline. Drag an event to a new slot, or tap an event or deadline to edit or delete it. On a small screen you get a simple day list. ${thisWeek ? 'Today is highlighted.' : 'You are viewing another week.'}</p>
     </div>
     <span class="spacer"></span>
     <div class="week-nav">
@@ -1691,6 +1715,8 @@ function renderWeek(resetScroll) {
       <button class="btn" type="button" data-action="week-add-event">${icon('plus')} Add event</button>
     </div>
   </div>
+
+  ${weekAgendaHtml(days)}
 
   <div class="week-layout">
     <div class="card week-grid-card">
@@ -1815,6 +1841,21 @@ function bindWeek() {
       renderWeek(true);
       return;
     }
+    const agAdd = e.target.closest('[data-agenda-add]');
+    if (agAdd) { openEventForm('', { date: agAdd.dataset.agendaAdd }); return; }
+    const agTask = e.target.closest('[data-action="agenda-task"]');
+    if (agTask) {
+      const t = state.todos.find(x => x.id === agTask.dataset.id);
+      if (t) {
+        t.done = true; t.completedAt = Date.now(); save(); renderWeek(); renderToday(); renderWheel();
+        toast(`Done: <b>${esc(t.text)}</b>.`, 'Undo', () => { t.done = false; delete t.completedAt; save(); renderWeek(); renderToday(); renderWheel(); });
+      }
+      return;
+    }
+    const agEv = e.target.closest('.ag-ev');
+    if (agEv) { onEventClick(agEv.dataset.id); return; }
+    const agDl = e.target.closest('.ag-dl');
+    if (agDl) { onDeadlineClick(agDl.dataset.deadline); return; }
     const dl = e.target.closest('.wdl');
     if (dl) { onDeadlineClick(dl.dataset.deadline); return; }
     const ev = e.target.closest('.wev');

@@ -192,8 +192,8 @@ All fonts, icons and file readers come from this project. The page does not load
 
 1. Edit the files you need.
 2. If you changed `styles.css`, `app.js`, `squad.js` or `sessions.js`, bump the cache version so returning visitors get the new files:
-   - In `index.html` and `privacy.html`, change `v=37` to the next number (for example `v=38`).
-   - In `sw.js`, change `riya-planner-v37` to the same next number, and update the `?v=` links in the `CORE` list.
+   - In `index.html` and `privacy.html`, change `v=38` to the next number (for example `v=39`).
+   - In `sw.js`, change `riya-planner-v38` to the same next number, and update the `?v=` links in the `CORE` list.
 3. Test locally with the steps in section 4.
 4. Commit and push to the `main` branch:
    ```bash

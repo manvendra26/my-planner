@@ -873,7 +873,7 @@ select.field option{background:#1a100c;color:var(--text)}
 .wstep{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:rgba(46,28,20,.7);border:1px solid var(--line);color:var(--muted);padding:0;transition:.15s}
 .wstep:hover{color:var(--text);border-color:var(--line-strong)}
 .wstep svg{width:9px;height:9px}
-.drop{fill:#ffe0b0;opacity:0;animation:dropFall .62s cubic-bezier(.55,.05,.85,.55) both;filter:drop-shadow(0 0 4px rgba(255,170,90,.9))}
+.drop{fill:rgba(255,255,255,.55);opacity:0;animation:dropFall .62s cubic-bezier(.55,.05,.85,.55) both;filter:drop-shadow(0 0 4px rgba(255,255,255,.75))}
 .drop.d2{animation-delay:.1s}
 .drop.d3{animation-delay:.2s}
 @keyframes dropFall{0%{opacity:0;transform:translateY(0) scale(.7)}15%{opacity:1}78%{opacity:1}100%{opacity:0;transform:translateY(var(--fall)) scale(1)}}

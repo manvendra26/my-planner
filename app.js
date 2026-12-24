@@ -931,24 +931,42 @@ function bicepArm(move, goal, animPrev) {
   return `<div class="arm-wrap">
   <svg class="${cls}" viewBox="0 0 110 105" aria-hidden="true" style="--arm-scale:${armBase.toFixed(3)};--arm-from:${armFrom.toFixed(3)};--arm-over:${armOver.toFixed(3)};--bicep-scale:${bicepBase.toFixed(3)};--bicep-from:${bicepFrom.toFixed(3)};--bicep-over:${bicepOver.toFixed(3)}">
     <defs>
-      <linearGradient id="armGrad" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" style="stop-color:var(--accent-3)"/><stop offset=".5" style="stop-color:var(--accent-2)"/><stop offset="1" style="stop-color:var(--accent)"/>
+      <linearGradient id="armGrad" gradientUnits="userSpaceOnUse" x1="22" y1="16" x2="86" y2="92">
+        <stop offset="0" style="stop-color:var(--accent-3)"/>
+        <stop offset=".52" style="stop-color:var(--accent-2)"/>
+        <stop offset="1" style="stop-color:var(--accent)"/>
       </linearGradient>
-      <linearGradient id="armShade" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/>
+      <linearGradient id="armShade" gradientUnits="userSpaceOnUse" x1="50" y1="54" x2="62" y2="92">
+        <stop offset="0" stop-color="#000" stop-opacity="0"/>
+        <stop offset="1" stop-color="#000" stop-opacity=".26"/>
+      </linearGradient>
+      <linearGradient id="bicepGrad" gradientUnits="userSpaceOnUse" x1="34" y1="45" x2="58" y2="78">
+        <stop offset="0" style="stop-color:var(--accent-3)"/>
+        <stop offset=".55" style="stop-color:var(--accent-2)"/>
+        <stop offset="1" style="stop-color:var(--accent)"/>
       </linearGradient>
     </defs>
     <g class="arm-pose">
-      <path d="M23 80 H74" fill="none" stroke="url(#armGrad)" stroke-width="27" stroke-linecap="round"/>
-      <path d="M78 76 L58 32" fill="none" stroke="url(#armGrad)" stroke-width="21" stroke-linecap="round"/>
-      <circle cx="53" cy="22" r="13.5" fill="url(#armGrad)"/>
+      <!-- Shoulder, upper arm, elbow, and forearm -->
+      <path d="M16 66 C12 76 16 88 30 89 C46 90 68 90 81 87 C92 84 94 74 88 62 C83 50 76 40 71 31 L55 34 C60 44 64 56 66 64 C52 60 32 58 16 66 Z" fill="url(#armGrad)"/>
+      <!-- Underside triceps & elbow depth shading -->
+      <path d="M17 77 C21 86 29 88 45 89 C63 90 78 88 85 83 C90 79 91 72 87 64 C84 74 77 80 65 81 C48 82 28 81 17 77 Z" fill="url(#armShade)"/>
+      <!-- Flexed bicep muscle -->
       <g class="arm-bicep">
-        <ellipse cx="47" cy="59" rx="18" ry="12.5" fill="url(#armGrad)" transform="rotate(-14 47 59)"/>
-        <path d="M36 52 q9 -7 19 -3" fill="none" stroke="rgba(255,255,255,.38)" stroke-width="3" stroke-linecap="round"/>
+        <path d="M27 68 C28 50 44 45 57 50 C65 54 68 62 66 69 C62 74 48 76 35 74 C29 73 27 71 27 68 Z" fill="url(#bicepGrad)"/>
+        <path d="M36 56 C43 51 53 51 59 56" fill="none" stroke="rgba(255,255,255,.36)" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M31 71 C41 75 55 75 64 70" fill="none" stroke="rgba(0,0,0,.18)" stroke-width="2" stroke-linecap="round"/>
       </g>
-      <path d="M26 73 L70 72" fill="none" stroke="rgba(255,255,255,.24)" stroke-width="4.5" stroke-linecap="round"/>
-      <path d="M76 68 L61 36" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="4" stroke-linecap="round"/>
-      <path d="M46 19 q7 -5 14 0" fill="none" stroke="rgba(255,255,255,.3)" stroke-width="2.5" stroke-linecap="round"/>
+      <!-- Elbow crease & forearm muscle definition -->
+      <path d="M63 60 C66 64 67 69 64 73" fill="none" stroke="rgba(0,0,0,.22)" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M72 41 C77 50 82 60 84 69" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M20 71 C19 77 22 82 28 84" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2.2" stroke-linecap="round"/>
+      <!-- Clenched fist & thumb -->
+      <path d="M54 36 C46 34 42 27 45 20 C48 14 57 12 65 15 C72 17 75 24 72 32 C70 36 63 38 54 36 Z" fill="url(#armGrad)"/>
+      <path d="M50 18 C55 15 62 15 66 18" fill="none" stroke="rgba(255,255,255,.32)" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M49 23 C53 21 60 21 65 24" fill="none" stroke="rgba(0,0,0,.22)" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M48 28 C52 26 58 27 62 29" fill="none" stroke="rgba(0,0,0,.2)" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="M55 34 C58 30 64 29 68 32" fill="none" stroke="rgba(0,0,0,.24)" stroke-width="2" stroke-linecap="round"/>
       ${fx}
     </g>
   </svg>

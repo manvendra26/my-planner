@@ -2,9 +2,9 @@
 
 A calm personal planner that runs in your browser. It tracks tasks, habits, water, sleep, exercise, reading, goals and weekly review. Your data stays on your device.
 
-**Live app:** https://manvendra26.github.io/my-planner/
+**Live app:** https://manvendra26.github.io/VENI_VIDI_VICI_planner/
 
-**Privacy note:** https://manvendra26.github.io/my-planner/privacy.html
+**Privacy note:** https://manvendra26.github.io/VENI_VIDI_VICI_planner/privacy.html
 
 This project is shared for testing. Please do not publish copies or claim it as your own without asking first.
 
@@ -14,7 +14,7 @@ This project is shared for testing. Please do not publish copies or claim it as 
 
 You do **not** need to install or download anything to test the planner.
 
-1. Open https://manvendra26.github.io/my-planner/ in a modern browser (Chrome, Edge, Firefox, Safari).
+1. Open https://manvendra26.github.io/VENI_VIDI_VICI_planner/ in a modern browser (Chrome, Edge, Firefox, Safari).
 2. On the first visit, a short welcome screen asks for your name. Type any name, or keep the demo name `Sam`.
 3. The planner opens on the **Today** tab. Your data is saved in this browser only.
 
@@ -107,14 +107,14 @@ Most testers only need the live link above. Do this only if you want to read the
 ### Step 1: Get the code
 
 Option A: download a ZIP
-1. Open https://github.com/manvendra26/my-planner
+1. Open https://github.com/manvendra26/VENI_VIDI_VICI_planner
 2. Click the green **Code** button, then **Download ZIP**.
 3. Unzip the folder anywhere on your computer.
 
 Option B: clone with Git
 ```bash
-git clone https://github.com/manvendra26/my-planner.git
-cd my-planner
+git clone https://github.com/manvendra26/VENI_VIDI_VICI_planner.git
+cd VENI_VIDI_VICI_planner
 ```
 
 ### Step 2: Start a local web server
@@ -156,7 +156,7 @@ Press `Ctrl + C` in the terminal window where the server is running.
 - **Background photo:** a photo you choose in Settings is shrunk and saved in this browser only. It is not uploaded. It is also part of your backup file, so keep backups safe.
 - **Screenshots:** a screenshot you upload in the Screenshots tab is read in your browser and is not uploaded. Only the topics you keep are saved in your planner.
 - **Squad codes and PIN notes:** invite codes, update codes and notes stay on your device until you copy and send them through another app. PIN-locked notes are lightly protected. Do not use them for passwords or private secrets.
-- **Privacy page:** https://manvendra26.github.io/my-planner/privacy.html
+- **Privacy page:** https://manvendra26.github.io/VENI_VIDI_VICI_planner/privacy.html
 
 ---
 
@@ -165,7 +165,7 @@ Press `Ctrl + C` in the terminal window where the server is running.
 The planner is plain HTML, CSS and JavaScript. There is no build step, no framework and no server.
 
 ```
-my-planner/
+VENI_VIDI_VICI_planner/
 ├── index.html              Main planner page and top bar
 ├── privacy.html            Privacy and data note
 ├── app.js                  Main planner logic and views (Today, Week, 2027, Wheel, Stats, Screenshots, Settings)
